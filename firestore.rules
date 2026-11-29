@@ -8,8 +8,10 @@ service cloud.firestore {
     function esMoto() { return dentro() && exists(/databases/$(database)/documents/motorizados/$(request.auth.uid)); }
     function motoHabilitado() {
       let m = get(/databases/$(database)/documents/motorizados/$(request.auth.uid)).data;
-      return m.activo == true && m.pagadoHasta > request.time;
+      return m.activo == true && m.pagadoHasta > request.time && docsAlDia(m);
     }
+    // Con algún documento vencido no trabaja (docsHasta lo escribe solo el admin).
+    function docsAlDia(m) { return m.get('docsHasta', null) == null || m.docsHasta > request.time; }
     function soloCambia(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
     // Identificador normal de Firestore (evita ids con comillas o etiquetas).
     function idNormal(id) { return id.matches('^[A-Za-z0-9]{20}$'); }
@@ -290,6 +292,7 @@ service cloud.firestore {
             && motoData(request.resource.data.motoUid).get('enCarrera', false) != true
             && motoData(request.resource.data.motoUid).activo == true
             && motoData(request.resource.data.motoUid).pagadoHasta > request.time
+            && docsAlDia(motoData(request.resource.data.motoUid))
             && request.resource.data.motoNombre == motoData(request.resource.data.motoUid).nombre
             && request.resource.data.motoTel == motoData(request.resource.data.motoUid).get('telefono', '')
             && motoData(request.resource.data.motoUid).get('deTurno', true) != false

@@ -8,10 +8,10 @@ import {
   pedirAvisosAlTocar, leerOpiniones, listaOpiniones, ENLACE_POLITICAS, ENLACE_TERMINOS, sonarAlerta, ASPECTOS, insigniasSeguridad, textoCobro, FORMAS_PAGO, bs, auth, db, NOMBRE, motivoEntrada, correoDe, $, $$, esc, usd, fecha, fechaTexto, estrellas, habilitado, ICONOS, icono, botonTema, botonInstalar, pedirPermisoAvisos, notificar, escucharChat, abrirChat, nuevoMapa, mostrarLugares, marcarRecorrido, filasRecorrido, mapsRuta, transicion,
   mapsLink, aviso, elegirMotivo, MOTIVOS_MOTO, avisoSinConfigurar, escucharTarifas, aBs, lineaRecta,
   hoyLocal,
-  DOCUMENTOS, estadoDoc,
+  DOCUMENTOS, estadoDoc, docsAlDia,
   enApp, textoDescuento, totalPedido, WHATSAPP, enlaceWhatsapp, FOTOS_SOLICITUD, normalizarTel, achicarFoto,
   RAPIDOS_MOTO, enviarMensaje, botonesRapidos, activarPush, avisosAlEntrar, olvidarPush,
-} from "./comun.js?v=102";
+} from "./comun.js?v=103";
 
 if (!avisoSinConfigurar()) iniciar();
 
@@ -24,7 +24,7 @@ function iniciar() {
     const a = accionInicial; accionInicial = null;
     try { history.replaceState(history.state, "", location.pathname); } catch {}
     if (a === "turno") {
-      if (!habilitado(perfil)) return aviso("Todavía no puedes ponerte de turno: revisa tu cuota o habla con el administrador.");
+      if (!habilitado(perfil)) return aviso(docsAlDia(perfil) ? "Todavía no puedes ponerte de turno: revisa tu cuota o habla con el administrador." : "Tienes documentos vencidos: llévaselos al administrador para volver a salir.");
       if (perfil.deTurno !== false) return aviso("Ya estás de turno");
       updateDoc(doc(db, "motorizados", yo.uid), { deTurno: true }).then(() => aviso("¡Estás de turno! Ya recibes carreras."), () => aviso("No se pudo cambiar el turno"));
     } else if (a === "ganancias") setTimeout(() => $("#ganancias")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
@@ -555,6 +555,7 @@ function iniciar() {
     if (!perfil.activo) html += perfil.motivoBloqueo
       ? `<div class="caja"><h2>${icono("bloquear")} Estás bloqueado</h2><p class="nota">Motivo: ${esc(perfil.motivoBloqueo)}. Habla con el administrador por WhatsApp (0422-0447096).</p></div>`
       : `<div class="caja"><h2>Estás inactivo</h2><p class="nota">El administrador debe activarte para que recibas carreras y salgas en la app.</p></div>`;
+    else if (!docsAlDia(perfil)) html += `<div class="caja"><h2>${icono("tarjeta")} Documentos vencidos</h2><p class="nota">No sales en la app ni recibes carreras. Lleva el documento renovado al administrador (mira cuál abajo, en «Tus documentos»).</p></div>`;
     else if (!ok) html += `<div class="caja"><h2>${vence ? "Quincena vencida" : "Falta tu primera cuota"}</h2><p class="nota">${vence ? `Tu pago venció el ${fechaTexto(vence)}.` : "Todavía no tienes una cuota pagada."} Paga la cuota y repórtala abajo en «Tu cuota» para volver a salir en la app.</p></div>`;
     else if (vence && vence - new Date() < 3 * 864e5) html += `<p class="pildora alerta" style="display:inline-block;margin-top:12px">Tu quincena vence el ${fechaTexto(vence)}</p>`;
 

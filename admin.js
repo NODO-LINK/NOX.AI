@@ -13,10 +13,10 @@ import {
   leerTarifas, escucharTarifas, aviso, avisoSinConfigurar, bs, sonarAlerta, mostrarLugares, tipoLugar, TIPOS_PARA_AGREGAR, ASPECTOS, insigniasSeguridad, opinionPublica, fotosDe, olvidarFotos, achicarFoto, pintarFotos,
   hoyLocal,
   enlaceWhatsapp, ANUNCIO_PREDETERMINADO, htmlPublicidad, enlacePublicidad,
-  DOCUMENTOS, estadoDoc, resumenDocs,
+  DOCUMENTOS, estadoDoc, resumenDocs, finDocumentos,
   filasRecorrido, marcarRecorrido, mapsRuta, textoCobro, FORMAS_PAGO, ruta as rutaCalles, textoDescuento,
   TIPOS_NEGOCIO, CENTRO, numeroWhatsapp, avisosAlEntrar, olvidarPush, FOTOS_SOLICITUD,
-} from "./comun.js?v=102";
+} from "./comun.js?v=103";
 
 if (!avisoSinConfigurar()) iniciar();
 // Estrellas dibujadas (sin emojis): llenas y, si se pide, también las apagadas.
@@ -442,6 +442,7 @@ function iniciar() {
           if (nuevas[x.k]) lote.set(doc(db, "documentos", m.id, "fotos", x.k), { foto: nuevas[x.k], actualizado: serverTimestamp() });
         });
         lote.set(doc(db, "documentos", m.id), datos);
+        lote.update(doc(db, "motorizados", m.id), { docsHasta: finDocumentos(datos) });   // vencidos: deja de salir en la app
         await lote.commit();
         fondo.remove(); aviso("Documentos guardados");
       } catch (e) { console.error(e); aviso("No se pudieron guardar. ¿Publicaste las reglas nuevas?"); bt.disabled = false; }

@@ -6,8 +6,8 @@ import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, addDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
-import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=102";
-import { icono, pintarIconos } from "./iconos.js?v=102";
+import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=103";
+import { icono, pintarIconos } from "./iconos.js?v=103";
 
 export { icono };
 pintarIconos();
@@ -235,8 +235,15 @@ export function insigniasSeguridad(m, cuantas = 2) {
     + top.map((x) => `<span class="pildora insignia">${icono("check")} ${esc(x.a.c)}</span>`).join("");
 }
 
-// Un motorizado sale en la app si el admin lo activó y tiene la quincena pagada.
-export const habilitado = (m) => m.activo === true && fecha(m.pagadoHasta) > new Date();
+// Un motorizado sale en la app si el admin lo activó, tiene la quincena pagada y ningún documento vencido.
+// docsHasta: hasta cuándo sirven sus documentos (lo guarda el admin; sin fecha cargada no se bloquea).
+export const docsAlDia = (m) => !m.docsHasta || fecha(m.docsHasta) > new Date();
+export const habilitado = (m) => m.activo === true && fecha(m.pagadoHasta) > new Date() && docsAlDia(m);
+// El primer vencimiento de sus documentos: valen hasta el final de ese día (hora de Venezuela).
+export const finDocumentos = (docs) => {
+  const v = DOCUMENTOS.filter((x) => !x.sinVence).map((x) => docs && docs[x.k] && docs[x.k].vence).filter(Boolean).sort()[0];
+  return v ? new Date(v + "T23:59:59-04:00") : null;
+};
 
 export const MOTIVOS_CLIENTE = ["Ya no lo necesito", "Tarda mucho", "Me equivoqué de dirección", "Conseguí otro transporte", "Otro"];
 export const MOTIVOS_MOTO = ["Problema con la moto", "No encuentro la dirección", "El cliente no responde", "Muy lejos", "Otro"];
@@ -1057,7 +1064,7 @@ export function botonInstalar() {
 
 // ---------- Política de privacidad y cookies ----------
 // Si la política cambia, sube la versión para que todos la acepten de nuevo.
-export const VERSION_POLITICAS = "2026-10-31";
+export const VERSION_POLITICAS = "2026-11-29";
 const CLAVE_POLITICAS = "whereapp.politicas";
 export const politicasAceptadas = () => { try { return localStorage.getItem(CLAVE_POLITICAS) === VERSION_POLITICAS; } catch { return false; } };
 export const aceptarPoliticas = () => { try { localStorage.setItem(CLAVE_POLITICAS, VERSION_POLITICAS); } catch {} };

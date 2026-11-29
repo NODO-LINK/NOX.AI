@@ -77,7 +77,7 @@ async function avisarMotos(id, c, sinUid = null) {
     const ahora = Date.now();
     uids = s.docs.filter((d) => {
       const m = d.data();
-      return m.deTurno !== false && !m.enCarrera && m.pagadoHasta && m.pagadoHasta.toMillis() > ahora;
+      return m.deTurno !== false && !m.enCarrera && m.pagadoHasta && m.pagadoHasta.toMillis() > ahora && !(m.docsHasta && m.docsHasta.toMillis() <= ahora);
     }).map((d) => d.id).filter((u) => u !== sinUid);
   }
   const ruta = `${(c.origen && c.origen.dir) || ""} → ${(c.destino && c.destino.dir) || ""}`;
@@ -212,10 +212,16 @@ exports.cadaHora = onSchedule({ schedule: "0 * * * *", timeZone: "America/Caraca
 });
 
 const DOCS = { licencia: "licencia de conducir", medico: "certificado médico", rcv: "RCV", trimestres: "trimestres" };
+// Los que no vencen: basta con que el admin tenga la foto.
+const DOCS_FIJOS = { origen: "certificado de origen o carnet de circulación", cedula: "cédula" };
+// Falta: no hay ni foto ni fecha cargada (los fijos, sin foto).
+const documentosQueFaltan = (docs) => [
+  ...Object.entries(DOCS).filter(([k]) => !(docs[k] && (docs[k].vence || docs[k].tiene))),
+  ...Object.entries(DOCS_FIJOS).filter(([k]) => !(docs[k] && docs[k].tiene)),
+].map(([, t]) => t);
 const diasEntre = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5);
 async function recordarMotorizados(hoy) {
   const motos = (await db.collection("motorizados").get()).docs;
-  const lunes = new Date(hoy + "T12:00").getDay() === 1;
   for (const m of motos) {
     const d = m.data();
     if (d.usuario === "prueba") continue;
@@ -226,16 +232,21 @@ async function recordarMotorizados(hoy) {
       if (faltan === 2) avisos.push(["Tu quincena vence en 2 días", "Paga y repórtalo en la app para seguir recibiendo carreras."]);
       if (faltan === 0) avisos.push(["Tu quincena vence hoy", "Paga y repórtalo en la app para no dejar de salir."]);
     }
-    // Documentos: 7 días antes, 3 días antes, el día que vencen y, si están vencidos, cada lunes.
-    const docs = (await db.doc(`documentos/${m.id}`).get()).data() || {};
-    const malos = Object.entries(DOCS).map(([k, t]) => {
-      const v = docs[k] && docs[k].vence;
-      if (!v) return null;
-      const n = diasEntre(hoy, v);
-      return n < 0 ? (lunes ? `${t} vencido` : null) : [7, 3, 0].includes(n) ? `${t} vence ${n === 0 ? "hoy" : `en ${n} días`}` : null;
-    }).filter(Boolean);
-    if (malos.length) avisos.push(["Documentos por renovar", `${malos.join(", ")}. Mándale la foto nueva al administrador.`]);
-    for (const [titulo, cuerpo] of avisos) await avisar([m.id], { titulo, cuerpo, url: PAGINA + "moto.html", tag: "whereapp-recordatorio", urgente: false });
+    // Documentos: cada día mientras falte alguno, esté vencido o venza en 7 días o menos.
+    if (d.activo) {
+      const docs = (await db.doc(`documentos/${m.id}`).get()).data() || {};
+      const porVencer = Object.entries(DOCS).map(([k, t]) => {
+        const v = docs[k] && docs[k].vence;
+        if (!v) return null;
+        const n = diasEntre(hoy, v);
+        return n < 0 ? `${t}: vencimiento pasado` : n <= 7 ? `${t} vence ${n === 0 ? "hoy" : `en ${n} día${n === 1 ? "" : "s"}`}` : null;
+      }).filter(Boolean);
+      if (porVencer.length) avisos.push(["Documentos por renovar", `${porVencer.join(", ")}. Mándale la foto nueva al administrador.`]);
+      const faltan = documentosQueFaltan(docs);
+      if (faltan.length) avisos.push(["Te faltan documentos", `${faltan.join(", ")}. Llévaselos o mándale la foto al administrador.`]);
+    }
+    // Cada recordatorio con su propia etiqueta: si no, el segundo tapa al primero en el teléfono.
+    for (const [titulo, cuerpo] of avisos) await avisar([m.id], { titulo, cuerpo, url: PAGINA + "moto.html", tag: "whereapp-recordatorio-" + titulo, urgente: false });
   }
 }
 
