@@ -13,10 +13,10 @@ import {
   leerTarifas, escucharTarifas, aviso, avisoSinConfigurar, bs, sonarAlerta, mostrarLugares, tipoLugar, TIPOS_PARA_AGREGAR, ASPECTOS, insigniasSeguridad, opinionPublica, fotosDe, olvidarFotos, achicarFoto, pintarFotos,
   hoyLocal,
   enlaceWhatsapp, ANUNCIO_PREDETERMINADO, htmlPublicidad, enlacePublicidad,
-  DOCUMENTOS, estadoDoc, resumenDocs, finDocumentos,
+  DOCUMENTOS, estadoDoc, resumenDocs, finDocumentos, fechaCorta,
   filasRecorrido, marcarRecorrido, mapsRuta, textoCobro, FORMAS_PAGO, ruta as rutaCalles, textoDescuento,
   TIPOS_NEGOCIO, CENTRO, numeroWhatsapp, avisosAlEntrar, olvidarPush, FOTOS_SOLICITUD,
-} from "./comun.js?v=103";
+} from "./comun.js?v=104";
 
 if (!avisoSinConfigurar()) iniciar();
 // Estrellas dibujadas (sin emojis): llenas y, si se pide, también las apagadas.
@@ -27,6 +27,7 @@ function iniciar() {
   let motos = [], carreras = [], resenas = [], pagos = [], llamadas = {}, visitas = {}, cedulas = {}, clientes = [], bloqueados = {}, notasClientes = {};
   let mapaVivo = null, marcasVivo = {}, filtroClientes = "", enVivo = {};
   let lugaresPropios = [], mapaLugares = null, reportesPago = [], solicitudes = [];
+  let revisiones = [];   // documentos enviados por los motorizados, por aprobar
   let anuncios = [], promos = [];
   let anuncio = null, publicidad = null, toquesPub = 0;
   let negocios = [], productos = [];   // Mercado a tu casa y Comida rápida
@@ -91,6 +92,9 @@ function iniciar() {
       enVivo = Object.fromEntries(s.docs.map((d) => [d.id, d.data()]));
       moverMapaVivo();
       return false;
+    });
+    escuchar(query(collection(db, "revisiones"), where("estado", "==", "pendiente")), (s) => {
+      revisiones = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (fecha(a.enviado) || 0) - (fecha(b.enviado) || 0));
     });
     escuchar(collection(db, "documentos"), (s) => { documentos = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); });
     escuchar(doc(db, "config", "anuncio"), (d) => { anuncio = d.exists() ? d.data() : null; });
@@ -228,6 +232,9 @@ function iniciar() {
         return mal.length ? `<div class="banner-aviso docs-aviso">${icono("alerta")}<div><span><b>Documentos por revisar:</b> ${mal.map((m) => `${esc(m.nombre)} (${resumenDocs(documentos[m.id]).t.toLowerCase()})`).join(" · ")}</span>
           <div class="botones"><button class="boton chico" id="copiar-docs">${icono("copiar")} Copiar lista</button>
           <a class="boton chico verde" target="_blank" rel="noopener" href="${esc("https://wa.me/?text=" + encodeURIComponent(listaFallas(mal)))}">${icono("chat")} Enviar por WhatsApp</a></div></div></div>` : ""; })()}
+      ${revisiones.length ? `<div class="caja solicitudes-admin"><h2>${icono("tarjeta")} Documentos por aprobar (${revisiones.length})</h2>
+        ${revisiones.map((x) => `<div class="fila-solicitud"><div><b>${esc(x.nombre)}</b><small>${esc((DOCUMENTOS.find((d) => d.k === x.tipo) || { t: x.tipo }).t)}${x.vence ? ` · vence ${esc(fechaCorta(x.vence))}` : ""}</small></div>
+          <button class="boton chico" data-revisar="${esc(x.id)}">Revisar</button></div>`).join("")}</div>` : ""}
       ${solicitudes.length ? `<div class="caja solicitudes-admin"><h2>${icono("usuario")} Quieren trabajar (${solicitudes.length})</h2>
         ${solicitudes.map((x) => `<div class="fila-solicitud"><div><b>${esc(x.nombre)}</b><small>${esc(x.moto)} · Placa ${esc(x.placa)} · ${esc(telLocal(x.telefono))}</small></div>
           <button class="boton chico" data-solicitud="${x.id}">Ver</button></div>`).join("")}</div>` : ""}
@@ -282,6 +289,7 @@ function iniciar() {
     $$("[data-editar]").forEach((b) => (b.onclick = () => formularioMoto(motos.find((x) => x.id === b.dataset.editar))));
     $$("[data-fotos]").forEach((b) => (b.onclick = () => fotosMoto(motos.find((x) => x.id === b.dataset.fotos))));
     $$("[data-docs]").forEach((b) => (b.onclick = () => documentosMoto(motos.find((x) => x.id === b.dataset.docs))));
+    $$("[data-revisar]").forEach((b) => (b.onclick = () => revisarDocumento(revisiones.find((x) => x.id === b.dataset.revisar))));
     if ($("#copiar-docs")) $("#copiar-docs").onclick = async () => {
       const texto = listaFallas(motosConFallas());
       try { await navigator.clipboard.writeText(texto); aviso("Lista copiada: pégala en WhatsApp"); }
@@ -386,6 +394,47 @@ function iniciar() {
   const mensajeFallas = (m) => `Hola ${String(m.nombre).split(" ")[0]}, te escribe Whereapp. Para seguir trabajando con la app necesitamos que tengas al día estos documentos:\n\n${pendientes(m).join("\n")}\n\nEnvíanos la foto por aquí o tráelos cuando puedas. ¡Gracias!`;
 
   // Documentos del motorizado: foto de cada uno y su fecha de vencimiento (solo los ve el admin y el motorizado).
+  // Aprobar o rechazar un documento que envió el motorizado.
+  function revisarDocumento(x) {
+    if (!x) return;
+    const tipo = DOCUMENTOS.find((d) => d.k === x.tipo);
+    if (!tipo) return;
+    const fondo = document.createElement("div");
+    fondo.className = "modal";
+    fondo.innerHTML = `<div class="ventana"><h2>${icono("tarjeta")} ${esc(tipo.t)}</h2>
+      <p><b>${esc(x.nombre)}</b> · enviado el ${fechaTexto(x.enviado)}</p>
+      <img alt="Foto del documento" style="width:100%;border-radius:12px">
+      ${tipo.sinVence ? "" : `<label for="rev-vence">${tipo.fecha} (corrígela si no coincide con la foto)</label><input type="date" id="rev-vence" value="${esc(x.vence || "")}">`}
+      <button class="boton verde" data-si>${icono("check")} Aprobar</button>
+      <button class="boton secundario" data-mal>Rechazar</button><button class="boton secundario" data-no>Cerrar</button></div>`;
+    $("img", fondo).src = x.foto;
+    document.body.append(fondo);
+    $("[data-no]", fondo).onclick = () => fondo.remove();
+    const ref = doc(db, "revisiones", x.id);
+    $("[data-mal]", fondo).onclick = async () => {
+      const motivo = prompt("¿Por qué no se aprueba? (lo verá el motorizado)", "La foto no se lee bien");
+      if (motivo === null) return;
+      try { await updateDoc(ref, { estado: "rechazado", motivo: motivo.trim().slice(0, 120), foto: "", revisado: serverTimestamp() }); fondo.remove(); aviso("Rechazado"); }
+      catch (e) { console.error(e); aviso("No se pudo guardar"); }
+    };
+    $("[data-si]", fondo).onclick = async () => {
+      const vence = tipo.sinVence ? null : $("#rev-vence", fondo).value;
+      if (!tipo.sinVence && !vence) return aviso("Pon la fecha");
+      const bt = $("[data-si]", fondo); bt.disabled = true;
+      try {
+        const previo = await getDoc(doc(db, "documentos", x.motoUid));
+        const datos = { ...(previo.exists() ? previo.data() : {}), [x.tipo]: { vence, tiene: true }, actualizado: serverTimestamp() };
+        const lote = writeBatch(db);
+        lote.set(doc(db, "documentos", x.motoUid), datos);
+        lote.set(doc(db, "documentos", x.motoUid, "fotos", x.tipo), { foto: x.foto, actualizado: serverTimestamp() });
+        lote.update(doc(db, "motorizados", x.motoUid), { docsHasta: finDocumentos(datos) });
+        lote.update(ref, { estado: "aprobado", vence, foto: "", revisado: serverTimestamp() });
+        await lote.commit();
+        fondo.remove(); aviso("Documento aprobado");
+      } catch (e) { console.error(e); bt.disabled = false; aviso("No se pudo aprobar"); }
+    };
+  }
+
   async function documentosMoto(m) {
     if (!m) return;
     const resumen = { ...(documentos[m.id] || {}) };
@@ -640,6 +689,7 @@ function iniciar() {
         (await getDocs(collection(db, "motorizados", m.id, "opiniones"))).forEach((d) => b.delete(d.ref));
         (await getDocs(collection(db, "documentos", m.id, "fotos"))).forEach((d) => b.delete(d.ref));
         b.delete(doc(db, "documentos", m.id));
+        DOCUMENTOS.forEach((d) => b.delete(doc(db, "revisiones", `${m.id}_${d.k}`)));
         reportesPago.filter((r) => r.motoUid === m.id && r.estado === "pendiente")
           .forEach((r) => b.update(doc(db, "reportesPago", r.id), { estado: "rechazado", motivo: "Motorizado eliminado", revisado: serverTimestamp() }));
         carreras.filter((c) => c.estado === "esperando" && c.paraMoto === m.id)

@@ -132,6 +132,23 @@ exports.solicitudCambio = onDocumentWritten("solicitudes/{uid}", async (e) => {
   return null;
 });
 
+// Documento enviado por un motorizado (aviso al admin) y la respuesta del admin (aviso al motorizado).
+const NOMBRES_DOC = { licencia: "licencia de conducir", medico: "certificado médico", rcv: "RCV", trimestres: "trimestres", origen: "certificado de origen o carnet de circulación", cedula: "cédula" };
+exports.documentoEnviado = onDocumentWritten("revisiones/{id}", async (e) => {
+  const a = e.data.before.exists ? e.data.before.data() : null, r = e.data.after.exists ? e.data.after.data() : null;
+  if (!r) return null;
+  const que = NOMBRES_DOC[r.tipo] || "documento";
+  const reenviado = a && a.enviado && r.enviado && a.enviado.toMillis() !== r.enviado.toMillis();
+  if (r.estado === "pendiente" && (!a || a.estado !== "pendiente" || reenviado))
+    return enviarATokens(await tokensDe("admin"), { titulo: "Documento por aprobar", cuerpo: `${r.nombre}: ${que}. Revísalo en Motos.`, url: PAGINA + "admin.html", tag: "whereapp-docs-" + r.motoUid, urgente: false });
+  if (!a || a.estado !== "pendiente" || (r.estado !== "aprobado" && r.estado !== "rechazado")) return null;
+  return avisar([r.motoUid], {
+    titulo: r.estado === "aprobado" ? "Documento aprobado" : "Documento no aprobado",
+    cuerpo: r.estado === "aprobado" ? `Tu ${que} quedó al día.` : `${que}: ${r.motivo || "envíalo otra vez"}`,
+    url: PAGINA + "moto.html", tag: "whereapp-doc-" + r.tipo, urgente: false,
+  });
+});
+
 // Mensaje del chat: al otro.
 exports.mensajeNuevo = onDocumentCreated("carreras/{cid}/mensajes/{mid}", async (e) => {
   const m = e.data && e.data.data();
@@ -215,10 +232,10 @@ const DOCS = { licencia: "licencia de conducir", medico: "certificado médico", 
 // Los que no vencen: basta con que el admin tenga la foto.
 const DOCS_FIJOS = { origen: "certificado de origen o carnet de circulación", cedula: "cédula" };
 // Falta: no hay ni foto ni fecha cargada (los fijos, sin foto).
-const documentosQueFaltan = (docs) => [
+const documentosQueFaltan = (docs, enRevision = new Set()) => [
   ...Object.entries(DOCS).filter(([k]) => !(docs[k] && (docs[k].vence || docs[k].tiene))),
   ...Object.entries(DOCS_FIJOS).filter(([k]) => !(docs[k] && docs[k].tiene)),
-].map(([, t]) => t);
+].filter(([k]) => !enRevision.has(k)).map(([, t]) => t);
 const diasEntre = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5);
 async function recordarMotorizados(hoy) {
   const motos = (await db.collection("motorizados").get()).docs;
@@ -235,15 +252,17 @@ async function recordarMotorizados(hoy) {
     // Documentos: cada día mientras falte alguno, esté vencido o venza en 7 días o menos.
     if (d.activo) {
       const docs = (await db.doc(`documentos/${m.id}`).get()).data() || {};
-      const porVencer = Object.entries(DOCS).map(([k, t]) => {
+      // Lo que ya envió y espera aprobación no se le vuelve a pedir.
+      const enRevision = new Set((await db.collection("revisiones").where("motoUid", "==", m.id).get()).docs.filter((x) => x.get("estado") === "pendiente").map((x) => x.get("tipo")));
+      const porVencer = Object.entries(DOCS).filter(([k]) => !enRevision.has(k)).map(([k, t]) => {
         const v = docs[k] && docs[k].vence;
         if (!v) return null;
         const n = diasEntre(hoy, v);
         return n < 0 ? `${t}: vencimiento pasado` : n <= 7 ? `${t} vence ${n === 0 ? "hoy" : `en ${n} día${n === 1 ? "" : "s"}`}` : null;
       }).filter(Boolean);
-      if (porVencer.length) avisos.push(["Documentos por renovar", `${porVencer.join(", ")}. Mándale la foto nueva al administrador.`]);
-      const faltan = documentosQueFaltan(docs);
-      if (faltan.length) avisos.push(["Te faltan documentos", `${faltan.join(", ")}. Llévaselos o mándale la foto al administrador.`]);
+      if (porVencer.length) avisos.push(["Documentos por renovar", `${porVencer.join(", ")}. Súbelo en la app, en «Tus documentos».`]);
+      const faltan = documentosQueFaltan(docs, enRevision);
+      if (faltan.length) avisos.push(["Te faltan documentos", `${faltan.join(", ")}. Súbelos en la app, en «Tus documentos».`]);
     }
     // Cada recordatorio con su propia etiqueta: si no, el segundo tapa al primero en el teléfono.
     for (const [titulo, cuerpo] of avisos) await avisar([m.id], { titulo, cuerpo, url: PAGINA + "moto.html", tag: "whereapp-recordatorio-" + titulo, urgente: false });

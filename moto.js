@@ -11,7 +11,7 @@ import {
   DOCUMENTOS, estadoDoc, docsAlDia,
   enApp, textoDescuento, totalPedido, WHATSAPP, enlaceWhatsapp, FOTOS_SOLICITUD, normalizarTel, achicarFoto,
   RAPIDOS_MOTO, enviarMensaje, botonesRapidos, activarPush, avisosAlEntrar, olvidarPush,
-} from "./comun.js?v=103";
+} from "./comun.js?v=104";
 
 if (!avisoSinConfigurar()) iniciar();
 
@@ -29,7 +29,7 @@ function iniciar() {
       updateDoc(doc(db, "motorizados", yo.uid), { deTurno: true }).then(() => aviso("¡Estás de turno! Ya recibes carreras."), () => aviso("No se pudo cambiar el turno"));
     } else if (a === "ganancias") setTimeout(() => $("#ganancias")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
   }
-  let tarifas = null, reportes = [], misDocs = null;
+  let tarifas = null, reportes = [], misDocs = null, misEnvios = {};
   // Contraofertas: lo que ofreció este motorizado en carreras con precio del cliente, y las que aceptó él mismo.
   const misOfertas = new Map(), aceptadasPorMi = new Set();   // tarifas (cuota, tasa, datos de cobro) y pagos de cuota reportados
   const opiniones = { abiertas: false, html: "" };   // se recuerda si la lista está abierta al redibujar
@@ -96,6 +96,12 @@ function iniciar() {
     subs.push(escucharTarifas((t) => { tarifas = t; if (perfil && !miCarrera) pintar(); }));
     // Sus documentos (licencia, médico, RCV, trimestres): solo las fechas, para avisarle si algo vence.
     subs.push(onSnapshot(doc(db, "documentos", u.uid), (d) => { misDocs = d.exists() ? d.data() : {}; if (perfil && !miCarrera) pintar(); }, () => {}));
+    // Los documentos que envió y su estado (en revisión, rechazado…).
+    misEnvios = {};
+    subs.push(onSnapshot(query(collection(db, "revisiones"), where("motoUid", "==", u.uid)), (s) => {
+      misEnvios = Object.fromEntries(s.docs.map((d) => [d.data().tipo, d.data()]));
+      if (perfil && !miCarrera) pintar();
+    }, () => {}));
     subs.push(onSnapshot(query(collection(db, "reportesPago"), where("motoUid", "==", u.uid)), (s) => {
       reportes = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (fecha(b.creado) || new Date()) - (fecha(a.creado) || new Date()));
       if (perfil && !miCarrera) pintar();
@@ -529,6 +535,41 @@ function iniciar() {
   }
   function pararGps() { if (vigilaGps !== null) { navigator.geolocation.clearWatch(vigilaGps); vigilaGps = null; } }
 
+  // ---------- Enviar un documento para que el admin lo apruebe ----------
+  function subirDocumento(x) {
+    if (!x) return;
+    let foto = null;
+    const fondo = document.createElement("div");
+    fondo.className = "modal";
+    fondo.innerHTML = `<div class="ventana"><h2>${icono("tarjeta")} ${esc(x.t)}</h2>
+      <p class="nota">Toca el cuadro para tomar o elegir la foto. Que se lea bien. Solo la ve el administrador.</p>
+      <label class="doc-foto"><span class="foto-vista" data-vista>${icono("tarjeta")}</span><input type="file" accept="image/*" data-archivo hidden></label>
+      ${x.sinVence ? "" : `<label for="vence-doc">${x.fecha}</label><input type="date" id="vence-doc" min="${hoyLocal()}">`}
+      <button class="boton" data-ok>Enviar para revisión</button><button class="boton secundario" data-no>Cerrar</button></div>`;
+    document.body.append(fondo);
+    $("[data-no]", fondo).onclick = () => fondo.remove();
+    $("[data-archivo]", fondo).onchange = async (e) => {
+      const a = e.target.files[0]; if (!a) return;
+      try {
+        foto = await achicarFoto(a, 1280);
+        const v = $("[data-vista]", fondo);
+        v.style.backgroundImage = `url('${foto}')`; v.innerHTML = ""; v.classList.add("con-foto");
+      } catch { aviso("No se pudo leer esa imagen"); }
+    };
+    $("[data-ok]", fondo).onclick = async () => {
+      const vence = x.sinVence ? null : $("#vence-doc", fondo).value;
+      if (!foto) return aviso("Falta la foto");
+      if (!x.sinVence && !vence) return aviso("Pon la fecha");
+      if (vence && vence < hoyLocal()) return aviso("Esa fecha ya pasó: necesitas el documento renovado");
+      if (!navigator.onLine) return aviso("No tienes señal. Inténtalo cuando vuelva.");
+      const bt = $("[data-ok]", fondo); bt.disabled = true;
+      try {
+        await setDoc(doc(db, "revisiones", `${yo.uid}_${x.k}`), { motoUid: yo.uid, nombre: perfil.nombre, tipo: x.k, vence, foto, estado: "pendiente", enviado: serverTimestamp() });
+        fondo.remove(); aviso("Enviado. Te avisamos cuando lo revisen.");
+      } catch (e) { console.error(e); bt.disabled = false; aviso("No se pudo enviar. Inténtalo otra vez."); }
+    };
+  }
+
   // ---------- Pantalla ----------
   function pintar() {
     if (!perfil) return;
@@ -555,7 +596,7 @@ function iniciar() {
     if (!perfil.activo) html += perfil.motivoBloqueo
       ? `<div class="caja"><h2>${icono("bloquear")} Estás bloqueado</h2><p class="nota">Motivo: ${esc(perfil.motivoBloqueo)}. Habla con el administrador por WhatsApp (0422-0447096).</p></div>`
       : `<div class="caja"><h2>Estás inactivo</h2><p class="nota">El administrador debe activarte para que recibas carreras y salgas en la app.</p></div>`;
-    else if (!docsAlDia(perfil)) html += `<div class="caja"><h2>${icono("tarjeta")} Documentos vencidos</h2><p class="nota">No sales en la app ni recibes carreras. Lleva el documento renovado al administrador (mira cuál abajo, en «Tus documentos»).</p></div>`;
+    else if (!docsAlDia(perfil)) html += `<div class="caja"><h2>${icono("tarjeta")} Documentos vencidos</h2><p class="nota">No sales en la app ni recibes carreras. Sube el documento renovado abajo, en «Tus documentos»; vuelves a salir cuando el administrador lo apruebe.</p></div>`;
     else if (!ok) html += `<div class="caja"><h2>${vence ? "Quincena vencida" : "Falta tu primera cuota"}</h2><p class="nota">${vence ? `Tu pago venció el ${fechaTexto(vence)}.` : "Todavía no tienes una cuota pagada."} Paga la cuota y repórtala abajo en «Tu cuota» para volver a salir en la app.</p></div>`;
     else if (vence && vence - new Date() < 3 * 864e5) html += `<p class="pildora alerta" style="display:inline-block;margin-top:12px">Tu quincena vence el ${fechaTexto(vence)}</p>`;
 
@@ -588,8 +629,13 @@ function iniciar() {
         const est = DOCUMENTOS.map((x) => ({ ...x, e: estadoDoc(misDocs[x.k], x) }));
         const mal = est.filter((x) => x.e.n >= 1);
         html += `<h1 class="titulo">${icono("tarjeta")} Tus documentos</h1>
-          <div class="caja mis-docs">${est.map((x) => `<div class="fila"><span>${esc(x.t)}</span><b><span class="pildora ${x.e.c}">${x.e.t}</span></b></div>`).join("")}
-          <p class="nota" style="margin-top:10px">${mal.length ? "Lleva al administrador los documentos que faltan o están por vencer para tenerlos al día." : "¡Todo al día! Gracias por mantener tus papeles en regla."}</p></div>`;
+          <div class="caja mis-docs">${est.map((x) => {
+            const env = misEnvios[x.k], revisando = env && env.estado === "pendiente", no = env && env.estado === "rechazado";
+            return `<div class="fila"><span style="flex:1;min-width:0">${esc(x.t)}<br><span class="pildora ${revisando ? "medio" : x.e.c}">${revisando ? "En revisión" : x.e.t}</span></span>
+              <button class="boton secundario chico" style="flex:none;width:auto;margin:0" data-subir="${x.k}">${revisando ? "Cambiar" : "Subir"}</button></div>
+              ${no ? `<p class="texto-rojo">${icono("alerta")} No aprobado: ${esc(env.motivo || "envíalo otra vez")}</p>` : ""}`;
+          }).join("")}
+          <p class="nota" style="margin-top:10px">${mal.length ? "Toca «Subir», toma la foto y pon la fecha. El administrador la revisa y la aprueba." : "¡Todo al día! Gracias por mantener tus papeles en regla."}</p></div>`;
       }
       const pm = perfil.pagoMovil || {};
       html += `<h1 class="titulo">${icono("telefono")} Tu pago móvil</h1>
@@ -606,6 +652,7 @@ function iniciar() {
     const modo = `${ok}-${miCarrera ? miCarrera.id : "lista"}-${miCarrera ? !!miCarrera.recogido : ""}`;
     if (modo !== ultimoModo) { ultimoModo = modo; transicion(); }
 
+    $$("[data-subir]").forEach((b) => (b.onclick = () => subirDocumento(DOCUMENTOS.find((x) => x.k === b.dataset.subir))));
     if ($("#editar-pm")) $("#editar-pm").onclick = editarPagoMovil;
     if ($("#poner-meta")) $("#poner-meta").onclick = ponerMeta;
     if ($("#reportar-pago")) $("#reportar-pago").onclick = reportarPago;
