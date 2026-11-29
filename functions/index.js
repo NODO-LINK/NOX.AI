@@ -208,7 +208,7 @@ exports.cadaHora = onSchedule({ schedule: "0 * * * *", timeZone: "America/Caraca
     const f = g.tasaFecha && g.tasaFecha.toDate ? diaVe(g.tasaFecha.toDate()) : null;
     if (f !== hoy) await avisarAdmins("Actualiza la tasa del día", "Todavía no pusiste la tasa de hoy (Más → Tarifas).");
   }
-  if (h === 18) await teExtranamos();
+  if (h === 18 && process.env.TE_EXTRANAMOS !== "no") await teExtranamos();
 });
 
 const DOCS = { licencia: "licencia de conducir", medico: "certificado médico", rcv: "RCV", trimestres: "trimestres" };

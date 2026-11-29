@@ -16,7 +16,7 @@ import {
   DOCUMENTOS, estadoDoc, resumenDocs,
   filasRecorrido, marcarRecorrido, mapsRuta, textoCobro, FORMAS_PAGO, ruta as rutaCalles, textoDescuento,
   TIPOS_NEGOCIO, CENTRO, numeroWhatsapp, avisosAlEntrar, olvidarPush, FOTOS_SOLICITUD,
-} from "./comun.js?v=101";
+} from "./comun.js?v=102";
 
 if (!avisoSinConfigurar()) iniciar();
 // Estrellas dibujadas (sin emojis): llenas y, si se pide, también las apagadas.
@@ -1538,7 +1538,7 @@ function iniciar() {
     setTimeout(() => {
       if (!$("#mapa-lugares") || mapaLugares) return;
       mapaLugares = nuevoMapa("mapa-lugares", "libre");
-      mapaLugares.setView([10.9833, -71.6667], 15, { animate: false });
+      mapaLugares.setView(CENTRO, 15, { animate: false });
       capaLugares = mostrarLugares(mapaLugares, (l) => aviso(`${l.n} · ${tipoLugar(l.t).nombre}`));
       mapaLugares.on("click", (e) => nuevoLugar(e.latlng));
       pintarListaLugares();

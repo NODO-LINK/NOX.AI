@@ -6,8 +6,8 @@ import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, addDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
-import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=101";
-import { icono, pintarIconos } from "./iconos.js?v=101";
+import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=102";
+import { icono, pintarIconos } from "./iconos.js?v=102";
 
 export { icono };
 pintarIconos();
@@ -54,7 +54,7 @@ export function authSecundaria() {
 }
 
 // Centro del mapa: San Rafael de El Moján.
-export const CENTRO = [10.9833, -71.6667];
+export const CENTRO = [10.9616, -71.7299];
 
 // Usuario de motorizados y administrador → correo interno de Firebase.
 // Si se escribe un correo completo (ej. el Gmail del administrador), se usa tal cual.
@@ -408,10 +408,9 @@ const LIMITES = [[CENTRO[0] - 0.15, CENTRO[1] - 0.15], [CENTRO[0] + 0.15, CENTRO
 // con + / − o pellizcando con dos dedos. Los puntos se marcan tocando y se ajustan arrastrándolos.
 // modo "libre": pantalla completa, se mueve con el dedo (no hay scroll que estorbe).
 // modo "mini": vista previa quieta, sin botones; tocarla abre el mapa completo.
-// Fondo del mapa: satelital (por defecto) o de calles. Se recuerda en el teléfono.
+// Fondo del mapa: de calles (por defecto) o satelital. Se recuerda en el teléfono.
 const CLAVE_FONDO = "whereapp.fondo";
-// Con mapa de Google, por defecto el de calles (el más completo); sin Google, el satelital.
-const leerFondo = () => { const def = googleActivo() ? "calles" : "satelite"; try { return localStorage.getItem(CLAVE_FONDO) || def; } catch { return def; } };
+const leerFondo = () => { try { return localStorage.getItem(CLAVE_FONDO) || "calles"; } catch { return "calles"; } };
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 
 // ---------- Mapa de Google (Map Tiles API) ----------
@@ -470,8 +469,6 @@ function ponerFondo(m, fondo) {
     ? [
         L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}", { ...op, maxNativeZoom: 18, attribution: "Imágenes © Esri, Maxar" }),
         L.tileLayer(ESRI + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { ...op, maxNativeZoom: 18, opacity: 0.75 }),
-        // Nombres de calles y sectores (de OpenStreetMap) encima de la foto.
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png", { ...op, subdomains: "abcd", attribution: "© OpenStreetMap, © CARTO" }),
       ]
     : [L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { ...op, attribution: "© OpenStreetMap" })];
   m._fondo.forEach((c) => c.addTo(m));
@@ -809,7 +806,7 @@ async function lugaresPropios() {
 }
 export const TIPOS_PARA_AGREGAR = ["referencia", "comida", "mercado", "educacion", "salud", "iglesia", "gobierno", "parque", "playa", "transporte", "sector"];
 async function descargarLugares() {
-  const CLAVE = "whereapp.lugares.v2";
+  const CLAVE = "whereapp.lugares.v3";
   try { const g = JSON.parse(localStorage.getItem(CLAVE)); if (g && Date.now() - g.t < 7 * 864e5 && g.l.length) return g.l; } catch {}
   const [s, w, n, e] = [CENTRO[0] - 0.09, CENTRO[1] - 0.09, CENTRO[0] + 0.09, CENTRO[1] + 0.09].map((x) => x.toFixed(4));
   const caja = `(${s},${w},${n},${e})`;
