@@ -6,8 +6,8 @@ import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, addDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
-import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=106";
-import { icono, pintarIconos } from "./iconos.js?v=106";
+import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=107";
+import { icono, pintarIconos } from "./iconos.js?v=107";
 
 export { icono };
 pintarIconos();
@@ -755,6 +755,7 @@ const TIPOS_LUGAR = {
   transporte: { icono: "moto", color: "#4f46e5", nombre: "Transporte" },
   referencia: { icono: "pin", color: "#db2777", nombre: "Punto de referencia" },
   sector: { icono: "casa", color: "#334155", nombre: "Sector o barrio" },
+  calle: { icono: "ruta", color: "#64748b", nombre: "Calle" },
   otro: { icono: "pin", color: "#6b7280", nombre: "Lugar" },
   favorito: { icono: "casa", color: "#1d4ed8", nombre: "Tus lugares" },
 };
@@ -774,6 +775,7 @@ const PALABRAS_TIPO = {
   gasolina: "bomba gasolina estacion de servicio combustible",
   transporte: "parada terminal transporte autobus",
   sector: "sector barrio urbanizacion",
+  calle: "calle avenida av carretera via",
   referencia: "referencia",
 };
 // ¿El lugar coincide con todas las palabras buscadas (por nombre, tipo o sinónimos)?
@@ -781,6 +783,26 @@ export const coincideLugar = (l, palabras) => {
   const texto = normalizar(`${l.n} ${tipoLugar(l.t).nombre} ${PALABRAS_TIPO[l.t] || ""}`);
   return palabras.every((w) => texto.includes(w));
 };
+
+// Resultados del buscador: primero los nombres que empiezan como lo escrito, luego los lugares propios y los
+// sectores, y los más cercanos; cada nombre una sola vez (una calle viene en varios tramos: se deja el más cercano).
+export function ordenarLugares(lista, texto, cerca, cuantos = 8) {
+  const q = normalizar(String(texto).trim());
+  const palabras = q.split(/\s+/).filter(Boolean);
+  if (!palabras.length) return [];
+  const ref = cerca || { lat: CENTRO[0], lng: CENTRO[1] };
+  const puntaje = (l) => {
+    if (!coincideLugar(l, palabras)) return null;
+    const nom = normalizar(l.n);
+    let p = nom.startsWith(q) ? 0 : nom.split(/\s+/).some((w) => w.startsWith(palabras[0])) ? 1 : 3;
+    if (l.propio) p -= 1.5; else if (l.t === "sector") p -= 0.5;
+    return p + Math.min(lineaRecta(ref, l), 15) / 15;
+  };
+  const vistos = new Set();
+  return lista.map((l) => ({ l, p: puntaje(l) })).filter((x) => x.p != null).sort((a, b) => a.p - b.p)
+    .filter(({ l }) => { const k = normalizar(l.n) + "|" + l.t; if (vistos.has(k)) return false; vistos.add(k); return true; })
+    .slice(0, cuantos).map((x) => x.l);
+}
 
 function clasificar(tag) {
   const a = tag.amenity, sh = tag.shop, l = tag.leisure;
@@ -796,6 +818,7 @@ function clasificar(tag) {
   if (a === "bank" || a === "atm") return "banco";
   if (a === "fuel") return "gasolina";
   if (a === "bus_station" || tag.highway === "bus_stop") return "transporte";
+  if (tag.highway) return "calle";
   if (tag.place) return "sector";
   return "otro";
 }
@@ -818,9 +841,20 @@ async function lugaresPropios() {
   return s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((l) => l.n && l.lat != null).map((l) => ({ n: l.n, t: l.t || "referencia", lat: l.lat, lng: l.lng, propio: true }));
 }
 export const TIPOS_PARA_AGREGAR = ["referencia", "comida", "mercado", "educacion", "salud", "iglesia", "gobierno", "parque", "playa", "transporte", "sector"];
+// Lugares de El Moján que vienen con la app (sacados de OpenStreetMap con mapa-datos/generar-lugares.py).
+// Así no se depende del servidor Overpass, que a veces no responde; ese queda solo de respaldo.
+async function lugaresDeLaApp() {
+  const r = await traer("lugares-mojan.json?v=1", {}, 15000);
+  if (!r.ok) throw new Error("lugares " + r.status);
+  return convertirLugares(await r.json());
+}
 async function descargarLugares() {
-  const CLAVE = "whereapp.lugares.v3";
+  const CLAVE = "whereapp.lugares.v4";
   try { const g = JSON.parse(localStorage.getItem(CLAVE)); if (g && Date.now() - g.t < 7 * 864e5 && g.l.length) return g.l; } catch {}
+  try {
+    const l = await lugaresDeLaApp();
+    if (l.length) { try { localStorage.setItem(CLAVE, JSON.stringify({ t: Date.now(), l })); } catch {} return l; }
+  } catch (e) { console.warn("Lugares de la app", e); }
   const [s, w, n, e] = [CENTRO[0] - 0.09, CENTRO[1] - 0.09, CENTRO[0] + 0.09, CENTRO[1] + 0.09].map((x) => x.toFixed(4));
   const caja = `(${s},${w},${n},${e})`;
   const q = `[out:json][timeout:25];(
@@ -842,6 +876,12 @@ async function descargarLugares() {
   const j = await r.json();
   // Respuesta a medias (se le acabó el tiempo al servidor): no se guarda 7 días.
   if (j.remark && /error|timed out/i.test(j.remark)) throw new Error(j.remark);
+  const lugares = convertirLugares(j);
+  try { localStorage.setItem(CLAVE, JSON.stringify({ t: Date.now(), l: lugares })); } catch {}
+  return lugares;
+}
+// Respuesta de Overpass (o el archivo de la app, mismo formato) → [{ n, t, lat, lng }]
+function convertirLugares(j) {
   const vistos = new Set();
   const lugares = (j.elements || []).map((el) => {
     const tag = el.tags || {};
@@ -855,14 +895,14 @@ async function descargarLugares() {
     if (vistos.has(k)) return false;
     vistos.add(k); return true;
   });
-  try { localStorage.setItem(CLAVE, JSON.stringify({ t: Date.now(), l: lugares })); } catch {}
   return lugares;
 }
 
 // ---------- Buscador de Google (Places): encuentra casi cualquier dirección ----------
 let tokenGoogle = null;
 const nuevoToken = () => (tokenGoogle = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)));
-export const hayBuscadorGoogle = () => !!mapsClave && !simulador;
+let googleBuscaMal = false;
+export const hayBuscadorGoogle = () => !!mapsClave && !simulador && !googleBuscaMal;
 // Sugerencias de Google cerca de El Moján: [{ id, n, sub }]
 export async function buscarGoogle(texto, cerca) {
   if (!hayBuscadorGoogle() || String(texto).trim().length < 3) return [];
@@ -874,7 +914,7 @@ export async function buscarGoogle(texto, cerca) {
       body: JSON.stringify({ input: texto, languageCode: "es", regionCode: "ve", sessionToken: tokenGoogle,
         locationBias: { circle: { center: { latitude: c.lat, longitude: c.lng }, radius: 15000 } } }),
     }, 6000);
-    if (!r.ok) return [];
+    if (!r.ok) { if (r.status === 403 || r.status === 400) googleBuscaMal = true; return []; }
     const j = await r.json();
     return (j.suggestions || []).map((x) => x.placePrediction).filter(Boolean).slice(0, 5).map((p) => ({
       id: p.placeId, n: (p.structuredFormat && p.structuredFormat.mainText && p.structuredFormat.mainText.text) || (p.text && p.text.text) || "",
@@ -920,7 +960,7 @@ export function mostrarLugares(m, alTocar) {
     if (!lista) return;
     const z = m.getZoom();
     // Lejos: solo sectores y puntos de referencia. Cerca: todos los lugares.
-    const visible = (l) => l.t === "sector" ? z >= 13.5 && z < 17.5 : l.propio ? z >= 14 : z >= 15;
+    const visible = (l) => l.t === "calle" ? false : l.t === "sector" ? z >= 13.5 && z < 17.5 : l.propio ? z >= 14 : z >= 15;
     const vista = m.getBounds().pad(0.6);
     [...marcas.keys()].forEach((k) => { const l = lista[k]; if (!visible(l) || !vista.contains(marcas.get(k).getLatLng())) quitar(k); });
     lista.forEach((l, k) => {
