@@ -1,13 +1,13 @@
 // Whereapp — piezas compartidas por la app del cliente, la de motorizados y el panel.
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, addDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
-import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=105";
-import { icono, pintarIconos } from "./iconos.js?v=105";
+import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=106";
+import { icono, pintarIconos } from "./iconos.js?v=106";
 
 export { icono };
 pintarIconos();
@@ -31,13 +31,19 @@ export const configurado = simulador || !String(configReal.apiKey).startsWith("P
 // en el mismo navegador no cierra la sesión del cliente ni la del motorizado, y viceversa.
 const ROL = /admin\.html$/.test(location.pathname) ? "admin" : /moto\.html$/.test(location.pathname) ? "moto" : "cliente";
 // App Check: la base de datos solo atiende a esta página y al APK (no a programas hechos por otros).
+// reCAPTCHA pesa más de 1 MB: se carga unos segundos después de abrir, para no hacer más lenta la entrada
+// (App Check está en modo «sin obligar» en Firebase: las primeras lecturas no lo necesitan).
 function protegerApp(a) {
   if (simulador || !appCheckClave) return;
-  try { initializeAppCheck(a, { provider: new ReCaptchaV3Provider(appCheckClave), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn("App Check", e); }
+  const activar = () => { try { initializeAppCheck(a, { provider: new ReCaptchaV3Provider(appCheckClave), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn("App Check", e); } };
+  const luego = () => setTimeout(activar, 6000);
+  if (document.readyState === "complete") luego(); else addEventListener("load", luego, { once: true });
 }
+// Sesión guardada en el teléfono, igual que antes, pero sin el módulo de inicio con Google (iframe y gapi: ~135 KB que no se usan).
+const sesionGuardada = { persistence: [indexedDBLocalPersistence, browserLocalPersistence] };
 export const app = initializeApp(firebaseConfig, ROL);
 protegerApp(app);
-export const auth = getAuth(app);
+export const auth = initializeAuth(app, sesionGuardada);
 export const db = getFirestore(app);
 if (simulador) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
@@ -48,7 +54,7 @@ if (simulador) {
 export function authSecundaria() {
   const otra = initializeApp(firebaseConfig, "crear-" + Date.now());
   protegerApp(otra);
-  const a = getAuth(otra);
+  const a = initializeAuth(otra, sesionGuardada);
   if (simulador) connectAuthEmulator(a, "http://127.0.0.1:9099", { disableWarnings: true });
   return a;
 }
