@@ -11,7 +11,7 @@ import {
   DOCUMENTOS, estadoDoc, docsAlDia,
   enApp, textoDescuento, totalPedido, WHATSAPP, enlaceWhatsapp, FOTOS_SOLICITUD, normalizarTel, achicarFoto,
   RAPIDOS_MOTO, enviarMensaje, botonesRapidos, activarPush, avisosAlEntrar, olvidarPush,
-} from "./comun.js?v=104";
+} from "./comun.js?v=105";
 
 if (!avisoSinConfigurar()) iniciar();
 
@@ -123,9 +123,11 @@ function iniciar() {
         <label for="clave">Clave</label><input id="clave" type="password" autocomplete="current-password">
         <button class="boton">Entrar</button>
         <a class="enlace-modo" href="index.html?pasajero" data-modo="pasajero">Entrar como pasajero</a>
-        <p class="nota">El usuario y la clave te los da el administrador.</p>
+        <p class="nota">El usuario y la clave te los da el administrador. Pídelos con el botón verde de WhatsApp.</p>
         <button type="button" class="pedir-trabajo" id="pedir-trabajo">${icono("moto")}<span><b>¿Quieres trabajar con ${NOMBRE}?</b><small>Solicítalo aquí</small></span>${icono("flecha")}</button>
-        <p class="nota">Al entrar aceptas los ${ENLACE_TERMINOS.replace("Términos", "términos")} y la ${ENLACE_POLITICAS.replace("Política", "política")}.</p></form></div>`;
+        <p class="nota">Al entrar aceptas los ${ENLACE_TERMINOS.replace("Términos", "términos")} y la ${ENLACE_POLITICAS.replace("Política", "política")}.</p></form>
+      <a class="wa-flotante" target="_blank" rel="noopener" aria-label="Pedir mi usuario por WhatsApp"
+        href="${esc(enlaceWhatsapp(WHATSAPP, `Hola, quiero mi usuario de motorizado de ${NOMBRE}.\nNombre: \nTeléfono: \nMoto y placa: `))}">${icono("chat")}<span>Pide tu usuario</span></a></div>`;
     $("#login").onsubmit = async (e) => {
       e.preventDefault();
       try { await signInWithEmailAndPassword(auth, correoDe($("#usuario").value), $("#clave").value); }

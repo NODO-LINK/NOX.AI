@@ -1404,3 +1404,13 @@ body.modo-viaje #vista > *:focus-within { z-index: 30; }
 .fila-solicitud small { display: block; color: var(--texto-2); font-size: .8rem; }
 .solicitudes-admin { border: 2px solid var(--marca); }
 .solicitud .dos { align-items: end; }
+
+/* Botón flotante de WhatsApp en la entrada de motorizados: pedir usuario y clave al administrador. */
+.wa-flotante {
+  position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 900;
+  display: flex; align-items: center; gap: 8px; padding: 12px 18px 12px 14px; border-radius: 999px;
+  background: #25d366; color: #fff; font-weight: 800; text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22); animation: entrar .4s var(--suave) both;
+}
+.wa-flotante svg { width: 22px; height: 22px; }
+.wa-flotante:active { transform: scale(.96); }
