@@ -11,7 +11,7 @@ import {
   DOCUMENTOS, estadoDoc, docsAlDia,
   enApp, textoDescuento, totalPedido, WHATSAPP, enlaceWhatsapp, FOTOS_SOLICITUD, normalizarTel, achicarFoto,
   RAPIDOS_MOTO, enviarMensaje, botonesRapidos, activarPush, avisosAlEntrar, olvidarPush,
-} from "./comun.js?v=109";
+} from "./comun.js?v=110";
 
 if (!avisoSinConfigurar()) iniciar();
 

@@ -6,8 +6,8 @@ import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, addDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
-import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=109";
-import { icono, pintarIconos } from "./iconos.js?v=109";
+import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=110";
+import { icono, pintarIconos } from "./iconos.js?v=110";
 
 export { icono };
 pintarIconos();
@@ -844,12 +844,12 @@ export const TIPOS_PARA_AGREGAR = ["referencia", "comida", "mercado", "educacion
 // Lugares de El Moján que vienen con la app (sacados de OpenStreetMap con mapa-datos/generar-lugares.py).
 // Así no se depende del servidor Overpass, que a veces no responde; ese queda solo de respaldo.
 async function lugaresDeLaApp() {
-  const r = await traer("lugares-mojan.json?v=2", {}, 15000);
+  const r = await traer("lugares-mojan.json?v=3", {}, 15000);
   if (!r.ok) throw new Error("lugares " + r.status);
   return convertirLugares(await r.json());
 }
 async function descargarLugares() {
-  const CLAVE = "whereapp.lugares.v5";
+  const CLAVE = "whereapp.lugares.v6";
   try { const g = JSON.parse(localStorage.getItem(CLAVE)); if (g && Date.now() - g.t < 7 * 864e5 && g.l.length) return g.l; } catch {}
   try {
     const l = await lugaresDeLaApp();
@@ -978,8 +978,21 @@ export function mostrarLugares(m, alTocar) {
       marcas.set(k, mk);
     });
   };
-  m.on("moveend zoomend", pintar);
-  const listo = cargarLugares().then((l) => { lista = l; pintar(); return l; });
+  // Nombres que chocan: se deja visible el primero (los propios y los más importantes) y se ocultan los demás.
+  const ordenar = () => requestAnimationFrame(() => {
+    const vistos = [];
+    [...marcas.entries()].sort(([a], [b]) => (lista[b]?.propio ? 1 : 0) - (lista[a]?.propio ? 1 : 0)).forEach(([, mk]) => {
+      const t = mk.getTooltip && mk.getTooltip(), el = t && t.getElement && t.getElement();
+      if (!el) return;
+      el.style.visibility = "";
+      const r = el.getBoundingClientRect();
+      if (!r.width) return;
+      const choca = vistos.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top < o.bottom + 2 && r.bottom > o.top - 2);
+      if (choca) el.style.visibility = "hidden"; else vistos.push(r);
+    });
+  });
+  m.on("moveend zoomend", () => { pintar(); ordenar(); });
+  const listo = cargarLugares().then((l) => { lista = l; pintar(); ordenar(); return l; });
   // Para que el panel pueda refrescar los lugares después de agregar uno.
   const recargar = () => { [...marcas.keys()].forEach(quitar); lugaresEnCamino = null; return cargarLugares().then((l) => { lista = l; pintar(); return l; }); };
   return { capa, listo, recargar };
