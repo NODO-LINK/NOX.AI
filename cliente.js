@@ -14,8 +14,8 @@ import {
   enApp, WHATSAPP, enlaceWhatsapp, ANUNCIO_PREDETERMINADO, htmlPublicidad,
   colorMarca, enlaceDescarga, TIPOS_NEGOCIO, numeroWhatsapp, totalPedido, resumenPedido, mensajePedido,
   precioCodigo, textoRecibo, RAPIDOS_CLIENTE, enviarMensaje, botonesRapidos, conBs, activarPush, avisosAlEntrar, olvidarPush, hayBuscadorGoogle, buscarGoogle, lugarGoogle,
-} from "./comun.js?v=112";
-import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=112";
+} from "./comun.js?v=113";
+import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=113";
 
 if (!avisoSinConfigurar()) iniciar();
 
@@ -1002,6 +1002,7 @@ function iniciar() {
     if (monto) { const v = precioPedido(); monto.dataset.valor = ultimoPrecio; contar(monto, v, usd); ultimoPrecio = v; }
     if (pub) $("#precio").hidden = true;   // al publicar, el precio lo pone el cliente (abajo se muestra el sugerido)
     else if ($("#pedir") && !activa && pedido.km != null && n >= 2) $("#pedir").insertAdjacentHTML("beforeend", ` <span class="precio-boton">· ${usd(precioPedido())}</span>`);
+    if ($("#pedir")) $("#pedir").classList.toggle("sin-fijar", n < 2);   // sin A y B todavía no sirve: no tapa nada
     if (bloqueado) $("#pedir").outerHTML = `<p class="pildora mal" style="margin-top:14px">${esc(textoBloqueo())}</p>`;
     $$("#tipo button").forEach((b) => b.classList.toggle("activo", b.dataset.t === pedido.tipo));
     if ($("#tipo")) $("#tipo").dataset.activo = pedido.tipo;
@@ -1108,7 +1109,11 @@ function iniciar() {
     // Tu ubicación se pone sola como punto A.
     if (n === 0 && !activa && !bloqueado && !pedido.yoIntentado && navigator.geolocation) {
       pedido.yoIntentado = true; pedido.buscandoA = true;
-      const quitarAviso = () => { pedido.buscandoA = false; const el = $("[data-nuevo=A]"); if (el) el.placeholder = "¿Dónde te buscan? Escribe un lugar…"; };
+      const quitarAviso = () => {
+        pedido.buscandoA = false;
+        const el = $("[data-nuevo=A]"); if (el) el.placeholder = "¿Dónde te buscan? Escribe un lugar…";
+        const b = $("[data-activar-ubicacion]"); if (b) { b.disabled = false; b.innerHTML = `${icono("ubicarme")} Activar mi ubicación`; }
+      };
       navigator.geolocation.getCurrentPosition((p) => {
         quitarAviso();
         const aqui = L.latLng(p.coords.latitude, p.coords.longitude);
@@ -1278,7 +1283,10 @@ function iniciar() {
         const clase = f.pendiente === "A" ? "letra-a" : f.pendiente === "B" ? "letra-b" : "letra-p";
         const ph = f.pendiente === "A" ? (pedido.buscandoA ? "Buscando tu ubicación…" : "¿Dónde te buscan? Escribe un lugar…")
           : f.pendiente === "B" ? (f.bloqueada ? (pedido.destinoPendiente ? `Destino: ${pedido.destinoPendiente.n}` : "Primero el punto A") : rutaActual === "encargo" ? "¿Dónde lo recibes? Escribe un lugar…" : "¿A dónde vas? Escribe un lugar…") : "¿Dónde es la parada? Escribe un lugar…";
-        return `<div class="parada-fila pendiente ${pedido.filaNueva === "P" && f.pendiente === "P" ? "nueva" : ""}">
+        const botonGps = f.pendiente === "A" && rutaActual !== "encargo"
+          ? `<button class="boton activar-ubicacion" data-activar-ubicacion ${pedido.buscandoA ? "disabled" : ""}>${icono("ubicarme")} ${pedido.buscandoA ? "Buscando tu ubicación…" : "Activar mi ubicación"}</button>
+             <p class="nota activar-nota">Así el motorizado sabe dónde buscarte. También puedes escribir el lugar:</p>` : "";
+        return `${botonGps}<div class="parada-fila pendiente ${pedido.filaNueva === "P" && f.pendiente === "P" ? "nueva" : ""}">
           <i class="${clase}">${letra}</i>
           <div class="campo-lugar"><input data-nuevo="${f.pendiente}" maxlength="200" placeholder="${ph}" ${f.bloqueada ? "disabled" : ""} autocomplete="off"><div class="sugerencias" hidden></div></div>
           <button class="quitar" data-en-mapa="${f.pendiente}" aria-label="Marcar en el mapa" ${f.bloqueada ? "disabled" : ""}>${icono("pin")}</button>
@@ -1334,6 +1342,7 @@ function iniciar() {
     }));
     $$("[data-en-mapa]").forEach((b) => (b.onclick = () => abrirSelector(b.dataset.enMapa === "P")));
     if ($("[data-cambiar-a]")) $("[data-cambiar-a]").onclick = () => hojaBuscar({ modo: "origen" });
+    if ($("[data-activar-ubicacion]")) $("[data-activar-ubicacion]").onclick = (e) => activarUbicacion(e.currentTarget);
     if ($("[data-ver-ref-a]")) $("[data-ver-ref-a]").onclick = () => { pedido.verRefA = true; $(".origen-ref").hidden = false; $("[data-ver-ref-a]").textContent = ""; $("[data-ref-a]").focus(); };
     if ($("[data-ref-a]")) $("[data-ref-a]").addEventListener("input", (e) => { pedido.refA = e.target.value; });
     if ($("[data-cancelar-parada]")) $("[data-cancelar-parada]").onclick = () => { pedido.paradaPendiente = false; alCambiar(); };
@@ -1787,6 +1796,44 @@ function iniciar() {
       cerrar();
     };
     pintar();
+  }
+
+  // Botón «Activar mi ubicación»: pide el GPS (y el permiso, si hace falta) y pone el punto A.
+  function activarUbicacion(boton) {
+    if (!navigator.geolocation) return explicarUbicacion(0);
+    const volver = () => { if (boton && document.body.contains(boton)) { boton.disabled = false; boton.innerHTML = `${icono("ubicarme")} Activar mi ubicación`; } };
+    if (boton) { boton.disabled = true; boton.innerHTML = `${icono("ubicarme")} Buscando tu ubicación…`; }
+    navigator.geolocation.getCurrentPosition((p) => {
+      const aqui = L.latLng(p.coords.latitude, p.coords.longitude);
+      if (!enZona(aqui)) { volver(); return aviso("Estás fuera de la zona de Whereapp. Escribe dónde te buscamos."); }
+      if (pedido.puntos.length) { pedido.puntos[0] = aqui; pedido.refs[0] = "Mi ubicación actual"; }
+      else { pedido.puntos.push(aqui); pedido.refs.push("Mi ubicación actual"); }
+      pedido.km = null; vibrar(15);
+      aviso("¡Listo! Te ubicamos.");
+      if (enPedido()) recalcular().then(() => { if (enPedido() && !$(".selector")) vistaPedir(); });
+    }, (err) => { volver(); explicarUbicacion(err && err.code); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  }
+  // Por qué no se pudo usar la ubicación y qué hacer (permiso negado, GPS apagado o sin señal).
+  function explicarUbicacion(codigo) {
+    const app = enApp();
+    const casos = {
+      1: { t: "Whereapp no tiene permiso de ubicación", pasos: app
+        ? ["Abre los <b>Ajustes</b> del teléfono.", "Entra en <b>Aplicaciones → Whereapp → Permisos</b>.", "Toca <b>Ubicación</b> y elige <b>Permitir mientras se usa la app</b>.", "Vuelve aquí y toca <b>Probar otra vez</b>."]
+        : ["Toca el <b>candado</b> (o los tres puntos) junto a la dirección de la página.", "Entra en <b>Permisos → Ubicación</b> y elige <b>Permitir</b>.", "Vuelve aquí y toca <b>Probar otra vez</b>."] },
+      2: { t: "La ubicación del teléfono está apagada", pasos: ["Desliza la barra de arriba del teléfono hacia abajo.", "Toca el botón <b>Ubicación</b> (o <b>GPS</b>) para encenderlo.", "Vuelve aquí y toca <b>Probar otra vez</b>."] },
+      3: { t: "No encontramos señal de GPS", pasos: ["Revisa que la <b>Ubicación</b> del teléfono esté encendida.", "Si estás bajo techo, acércate a una ventana o sal un momento.", "Toca <b>Probar otra vez</b>, o escribe dónde te buscamos."] },
+      0: { t: "Este teléfono no permite usar la ubicación", pasos: ["Escribe dónde te buscamos: un lugar, una calle o tu sector."] },
+    };
+    const c = casos[codigo] || casos[3];
+    const fondo = document.createElement("div");
+    fondo.className = "modal";
+    fondo.innerHTML = `<div class="ventana"><h2>${icono("ubicarme")} ${c.t}</h2>
+      <ol class="pasos-ubicacion">${c.pasos.map((x) => `<li>${x}</li>`).join("")}</ol>
+      ${codigo ? `<button class="boton" data-otra>${icono("ubicarme")} Probar otra vez</button>` : ""}
+      <button class="boton secundario" data-escribir>Escribir dónde me buscan</button></div>`;
+    document.body.append(fondo);
+    if ($("[data-otra]", fondo)) $("[data-otra]", fondo).onclick = () => { fondo.remove(); activarUbicacion($("[data-activar-ubicacion]")); };
+    $("[data-escribir]", fondo).onclick = () => { fondo.remove(); const el = $("[data-nuevo=A]"); if (el) el.focus(); };
   }
 
   // Referencia automática de un punto: el lugar conocido más cercano; si no hay, la calle o el sector.

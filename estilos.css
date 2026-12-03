@@ -1483,3 +1483,9 @@ body.con-hoja { overflow: hidden; }
 .origen-botones .enlace { font-weight: 800; font-size: .82rem; white-space: nowrap; }
 .origen-botones .enlace:empty { display: none; }
 .origen-botones .enlace { border: 0; background: none; padding: 2px 0; color: var(--marca); cursor: pointer; font-family: inherit; }
+
+/* Botón para activar la ubicación cuando el GPS no está disponible. */
+.activar-ubicacion { width: 100%; margin-top: 6px; background: linear-gradient(135deg, #16a34a, #15803d); box-shadow: 0 10px 24px rgba(22, 163, 74, .3); }
+.activar-nota { margin: 10px 2px 4px; }
+.pasos-ubicacion { margin: 6px 0 16px 20px; display: grid; gap: 10px; line-height: 1.35; }
+#vista > #pedir.sin-fijar { position: static; box-shadow: none; }
