@@ -1472,3 +1472,14 @@ body.con-hoja { overflow: hidden; }
 /* Pedir: el botón queda fijo abajo mientras se arma el pedido, con el precio. */
 #vista > #pedir { position: sticky; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 30; box-shadow: 0 14px 30px rgba(29, 78, 216, .35); margin-top: 18px; }
 #pedir .precio-boton { font-weight: 900; opacity: .95; }
+
+/* Punto A automático: una línea, sin casilla. */
+.parada-fila.origen-auto { align-items: center; gap: 12px; padding: 6px 4px; }
+.origen-texto { flex: 1; min-width: 0; }
+.origen-texto b { display: block; font-size: .98rem; }
+.origen-texto small { display: block; color: var(--texto-2); font-size: .78rem; }
+.origen-ref input { margin-top: 8px; width: 100%; }
+.origen-botones { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.origen-botones .enlace { font-weight: 800; font-size: .82rem; white-space: nowrap; }
+.origen-botones .enlace:empty { display: none; }
+.origen-botones .enlace { border: 0; background: none; padding: 2px 0; color: var(--marca); cursor: pointer; font-family: inherit; }
