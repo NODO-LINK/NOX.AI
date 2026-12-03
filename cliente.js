@@ -14,8 +14,8 @@ import {
   enApp, WHATSAPP, enlaceWhatsapp, ANUNCIO_PREDETERMINADO, htmlPublicidad,
   colorMarca, enlaceDescarga, TIPOS_NEGOCIO, numeroWhatsapp, totalPedido, resumenPedido, mensajePedido,
   precioCodigo, textoRecibo, RAPIDOS_CLIENTE, enviarMensaje, botonesRapidos, conBs, activarPush, avisosAlEntrar, olvidarPush, hayBuscadorGoogle, buscarGoogle, lugarGoogle,
-} from "./comun.js?v=110";
-import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=110";
+} from "./comun.js?v=111";
+import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=111";
 
 if (!avisoSinConfigurar()) iniciar();
 
@@ -996,6 +996,7 @@ function iniciar() {
     const monto = $("#precio .monto");
     if (monto) { const v = precioPedido(); monto.dataset.valor = ultimoPrecio; contar(monto, v, usd); ultimoPrecio = v; }
     if (pub) $("#precio").hidden = true;   // al publicar, el precio lo pone el cliente (abajo se muestra el sugerido)
+    else if ($("#pedir") && !activa && pedido.km != null && n >= 2) $("#pedir").insertAdjacentHTML("beforeend", ` <span class="precio-boton">· ${usd(precioPedido())}</span>`);
     if (bloqueado) $("#pedir").outerHTML = `<p class="pildora mal" style="margin-top:14px">${esc(textoBloqueo())}</p>`;
     $$("#tipo button").forEach((b) => b.classList.toggle("activo", b.dataset.t === pedido.tipo));
     if ($("#tipo")) $("#tipo").dataset.activo = pedido.tipo;
@@ -1283,7 +1284,7 @@ function iniciar() {
       const movible = i > 0 && n >= 3 && !pedido.paradaPendiente;
       return `<div class="parada-fila ${pedido.filaNueva === i ? "nueva" : ""}" data-fila="${i}">
         <i class="${clasePunto(i, n)} ${movible ? "asa" : ""}" ${movible ? `data-arrastrar="${i}" title="Arrastra para cambiar el orden"` : ""}>${letraPunto(i, n)}${movible ? `<b class="agarre">${icono("agarrar")}</b>` : ""}</i>
-        <div class="campo-lugar"><input data-ref="${i}" maxlength="200" placeholder="${i === 0 ? "Referencia: casa, color, frente a…" : "Referencia del lugar…"}" value="${esc(pedido.refs[i] || "")}" autocomplete="off"><div class="sugerencias" hidden></div></div>
+        <div class="campo-lugar"><input data-ref="${i}" maxlength="200" placeholder="${i === 0 ? "Referencia (opcional): casa azul, frente a…" : "Referencia (opcional)"}" value="${esc(pedido.refs[i] || "")}" autocomplete="off"><div class="sugerencias" hidden></div></div>
         <button class="estrella-fav ${esFavorito(pedido.puntos[i]) ? "on" : ""}" data-fav="${i}" aria-label="Guardar en mis lugares">${icono("favorito")}</button>
         ${i > 0 ? `<button class="quitar" data-quitar="${i}" aria-label="Quitar punto">${icono("cerrar")}</button>` : ""}
       </div>`;
@@ -1770,6 +1771,19 @@ function iniciar() {
     pintar();
   }
 
+  // Referencia automática de un punto: el lugar conocido más cercano; si no hay, la calle o el sector.
+  function refAutomatica(p, i) {
+    let lugar = null, dl = 0.18, otro = null, dot = 0.5;
+    for (const l of [...favoritos.leer(), ...(lugares || [])]) {
+      const d = lineaRecta(p, l);
+      if (l.t === "sector" || l.t === "calle") { if (d < dot) { dot = d; otro = l; } }
+      else if (d < dl) { dl = d; lugar = l; }
+    }
+    if (lugar) return dl < 0.04 ? lugar.n : `Cerca de ${lugar.n}`;
+    if (otro) return otro.t === "calle" ? otro.n : `Sector ${otro.n}`;
+    return i === 0 ? "Punto de recogida en el mapa" : "Punto en el mapa";
+  }
+
   // Sin señal: el pedido se queda en espera en esta pantalla y se envía solo apenas vuelva la conexión.
   let esperandoSenal = false;
   addEventListener("online", () => {
@@ -1782,7 +1796,11 @@ function iniciar() {
     if (carreraActual()) return aviso("Ya tienes una carrera en curso");
     const n = pedido.puntos.length;
     if (n < 2 || pedido.km == null) return aviso("Marca el punto A y el punto B en el mapa");
-    if (pedido.puntos.some((_, i) => !(pedido.refs[i] || "").trim())) return aviso("Escribe una referencia para cada punto");
+    // La referencia es opcional: si falta, se pone el lugar conocido más cercano.
+    if (pedido.puntos.some((_, i) => !(pedido.refs[i] || "").trim())) {
+      if (!lugares) lugares = await cargarLugares().catch(() => null);
+      pedido.puntos.forEach((p, i) => { if (!(pedido.refs[i] || "").trim()) pedido.refs[i] = refAutomatica(p, i); });
+    }
     if (pedido.tipo === "delivery" && !pedido.nota.trim()) return aviso("Cuéntanos qué hay que llevar");
     const pub = publicando();
     if (pub && !(pedido.oferta > 0)) return aviso("Escribe cuánto quieres pagar");

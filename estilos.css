@@ -1468,3 +1468,7 @@ body.con-hoja { overflow: hidden; }
 .hb-mapa-abajo { position: absolute; left: 14px; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 700; }
 .hb-mapa-abajo .boton { width: 100%; box-shadow: var(--sombra-3); }
 .hb-mapa .leaflet-bottom { margin-bottom: 78px; }
+
+/* Pedir: el botón queda fijo abajo mientras se arma el pedido, con el precio. */
+#vista > #pedir { position: sticky; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 30; box-shadow: 0 14px 30px rgba(29, 78, 216, .35); margin-top: 18px; }
+#pedir .precio-boton { font-weight: 900; opacity: .95; }
