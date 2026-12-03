@@ -14,8 +14,8 @@ import {
   enApp, WHATSAPP, enlaceWhatsapp, ANUNCIO_PREDETERMINADO, htmlPublicidad,
   colorMarca, enlaceDescarga, TIPOS_NEGOCIO, numeroWhatsapp, totalPedido, resumenPedido, mensajePedido,
   precioCodigo, textoRecibo, RAPIDOS_CLIENTE, enviarMensaje, botonesRapidos, conBs, activarPush, avisosAlEntrar, olvidarPush, hayBuscadorGoogle, buscarGoogle, lugarGoogle,
-} from "./comun.js?v=107";
-import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=107";
+} from "./comun.js?v=109";
+import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=109";
 
 if (!avisoSinConfigurar()) iniciar();
 
@@ -407,7 +407,7 @@ function iniciar() {
     $("#vista").innerHTML = `<div class="inicio-y">
       <div class="saludo-y"><div><h1>Hola, ${esc(String(cliente.nombre).split(" ")[0])}</h1><p>${icono("pin")} El Moján, Zulia</p></div>
         <button class="avatar-y" data-ir="cuenta" aria-label="Tu cuenta">${esc(iniciales(cliente.nombre))}</button></div>
-      <button class="buscador-y" data-ir="viaje">${icono("buscar")}<span>¿A dónde vas?</span><b>${icono("moto")}</b></button>
+      <button class="buscador-y" data-hoja>${icono("buscar")}<span>¿A dónde vas?</span><b>${icono("moto")}</b></button>
       <div class="atajos-y">${atajos.map(({ t, f }) => f
         ? `<button class="atajo-y" data-destino="fav:${favs.indexOf(f)}">${icono(TIPOS_MIOS[t].icono)}<span><b>${esc(TIPOS_MIOS[t].nombre)}</b><small>${esc(f.n)}</small></span></button>`
         : `<button class="atajo-y vacio-y" data-guardar-atajo="${t}">${icono(TIPOS_MIOS[t].icono)}<span><b>${esc(TIPOS_MIOS[t].nombre)}</b><small>Guardar</small></span></button>`).join("")}</div>
@@ -428,7 +428,7 @@ function iniciar() {
       <p class="nota pie-legal">${PIE_LEGAL}</p></div>`;
     atarAnuncios();
     const abrir = (el, r) => { if (!tarifas) return aviso("Cargando… un momento"); transicionCompartida(el, () => ir(r, true), () => $("#vista")); };
-    $$(".servicio-y").forEach((b) => (b.onclick = () => abrir(b, b.dataset.seccion)));
+    $$(".servicio-y").forEach((b) => (b.onclick = () => (b.dataset.seccion === "viaje" && tarifas ? hojaBuscar() : abrir(b, b.dataset.seccion))));
     $$("#vista [data-ir]").forEach((b) => (b.onclick = () => (PRINCIPALES.includes(b.dataset.ir) ? ir(b.dataset.ir) : abrir(b, b.dataset.ir))));
     $$("[data-negocio]").forEach((b) => (b.onclick = () => { negocioActual = negocios.find((n) => n.id === b.dataset.negocio); if (negocioActual) abrir(b, "negocio"); }));
     $$("[data-destino]").forEach((b) => (b.onclick = () => {
@@ -438,10 +438,8 @@ function iniciar() {
       if (carreraActual()) return aviso("Ya tienes un viaje en curso");
       irConDestino({ lat: l.lat, lng: l.lng, n: l.n || l.dir }, b);
     }));
-    $$("[data-guardar-atajo]").forEach((b) => (b.onclick = () => {
-      aviso(`Marca ${b.dataset.guardarAtajo === "casa" ? "tu casa" : "tu trabajo"} como destino (B) y toca la estrella para guardarla`);
-      abrir(b, "viaje");
-    }));
+    $$("[data-guardar-atajo]").forEach((b) => (b.onclick = () => hojaBuscar({ modo: "guardar", tipo: b.dataset.guardarAtajo })));
+    $(".buscador-y").onclick = () => { if (!tarifas) return aviso("Cargando… un momento"); hojaBuscar(); };
     contarVistas(pubs);
     $$("[data-anuncio]").forEach((b) => (b.onclick = () => {
       const x = pubs.find((y) => y.id === b.dataset.anuncio);
@@ -467,6 +465,155 @@ function iniciar() {
     Object.assign(pedido, { puntos: [], refs: [], retorno: false, agregando: false, km: null, linea: null, para: null, oferta: null, ofertaBs: null, ofertaTocada: false, paradaPendiente: false, yoIntentado: false,
       destinoPendiente: { lat: l.lat, lng: l.lng, n: String(l.n || "Destino").slice(0, 200) } });
     if (desde) transicionCompartida(desde, () => ir("viaje", true), () => $("#vista")); else ir("viaje");
+  }
+
+  // ---------- Hoja de búsqueda (estilo Yummy): escribir a dónde vas y elegir ----------
+  // modo "destino": elige a dónde vas y abre el pedido con el precio (A = tu ubicación).
+  // modo "guardar": guarda Casa o Trabajo sin pedir ningún viaje.
+  function hojaBuscar({ modo = "destino", tipo = null } = {}) {
+    if ($(".hoja-buscar")) return;
+    if (modo === "destino" && carreraActual()) return aviso("Ya tienes un viaje en curso");
+    const guardar = modo === "guardar";
+    const t = guardar ? TIPOS_MIOS[tipo] : null;
+    const caja = document.createElement("div");
+    caja.className = "hoja-buscar";
+    caja.innerHTML = `
+      <div class="hb-arriba">
+        <button class="hb-volver" aria-label="Volver">${icono("flecha", "girada")}</button>
+        <h2>${guardar ? `Guardar ${esc(t.nombre.toLowerCase())}` : "¿A dónde vas?"}</h2>
+      </div>
+      <div class="hb-campos">
+        ${guardar ? "" : `<div class="hb-campo origen"><i class="hb-punto a"></i><span>Tu ubicación actual</span></div>`}
+        <label class="hb-campo destino"><i class="hb-punto ${guardar ? "fav" : "b"}"></i>
+          <input id="hb-texto" type="search" autocomplete="off" enterkeyhint="search" placeholder="${guardar ? "Busca dirección o lugar" : "Busca un lugar, sector o calle"}">
+          <button type="button" class="hb-borrar" hidden aria-label="Borrar">${icono("cerrar")}</button></label>
+      </div>
+      <div class="hb-lista" id="hb-lista"></div>`;
+    document.body.append(caja);
+    document.body.classList.add("con-hoja");
+    const input = $("#hb-texto", caja), lista = $("#hb-lista", caja), borrar = $(".hb-borrar", caja);
+    const cerrar = () => { caja.classList.add("sale"); document.body.classList.remove("con-hoja"); setTimeout(() => caja.remove(), 200); };
+    $(".hb-volver", caja).onclick = cerrar;
+    setTimeout(() => input.focus(), 280);
+
+    // Elegido el lugar: se guarda (Casa/Trabajo) o se abre el pedido con ese destino.
+    const listo = (l) => {
+      if (guardar) {
+        const lugar = { n: String(l.n || t.nombre).slice(0, 60), tipo, lat: l.lat, lng: l.lng };
+        favoritos.guardar([lugar, ...favoritos.leer().filter((f) => f.tipo !== tipo && !mismoSitio(f, l))]);
+        cerrar(); vibrar(15);
+        aviso(`${t.nombre} ${tipo === "trabajo" ? "guardado" : "guardada"}: ${lugar.n}`);
+        if (rutaActual === "inicio") vistaInicio();
+        return;
+      }
+      cerrar();
+      irConDestino({ lat: l.lat, lng: l.lng, n: l.n });
+    };
+    const elegir = async (l) => {
+      if (l.accion === "mapa") return fijarEnMapa(null);
+      if (l.accion === "aqui") return usarMiUbicacion();
+      if (l.gid) {
+        const g = await lugarGoogle(l.gid, l.n);
+        if (!g) return aviso("No se pudo abrir ese lugar");
+        l = g;
+      }
+      if (!enZona(l)) return aviso("Ese lugar queda fuera de la zona de Whereapp.");
+      listo(l);
+    };
+
+    // Lista: sin escribir, tus lugares y viajes recientes; escribiendo, lo que coincide (y Google, si responde).
+    let items = [];
+    const pintarLista = (q) => {
+      const accion = guardar
+        ? [{ accion: "aqui", n: "Usar mi ubicación actual", sub: "Si estás ahí ahora mismo", ic: "ubicarme", c: "#16a34a" },
+           { accion: "mapa", n: "Fijar en el mapa", sub: "Mueve el mapa hasta el punto exacto", ic: "pin", c: "#1d4ed8" }]
+        : [{ accion: "mapa", n: "Fijar en el mapa", sub: "Mueve el mapa hasta el punto exacto", ic: "pin", c: "#1d4ed8" }];
+      const favs = guardar ? [] : favoritos.leer().map((f) => ({ ...f, sub: tipoMio(f).nombre, ic: tipoMio(f).icono, c: tipoMio(f).color }));
+      if (q.length < 2) {
+        const recientes = guardar ? [] : destinosRecientes(4).map((r) => ({ lat: r.lat, lng: r.lng, n: r.dir, sub: "Viaje reciente", ic: "reloj", c: "#64748b" }));
+        items = [...favs, ...recientes, ...accion];
+      } else {
+        const nq = normalizar(q);
+        const mios = favs.filter((f) => normalizar(f.n).includes(nq));
+        const hallados = ordenarLugares(lugares || [], q, null, 8).map((l) => ({ ...l, sub: tipoLugar(l.t).nombre, ic: tipoLugar(l.t).icono, c: tipoLugar(l.t).color }));
+        items = [...mios, ...hallados, ...accion];
+      }
+      lista.innerHTML = (q.length >= 2 && items.length === accion.length ? `<p class="nota hb-nada">No encontramos «${esc(q)}». Fíjalo en el mapa:</p>` : "")
+        + items.map((l, k) => `<button class="hb-fila${l.accion ? " accion" : ""}" data-k="${k}" style="animation-delay:${Math.min(k, 8) * 25}ms">
+          <span class="lugar" style="background:${l.c}">${icono(l.ic)}</span><span><b>${esc(l.n)}</b>${l.sub ? `<small>${esc(l.sub)}</small>` : ""}</span></button>`).join("");
+      $$("[data-k]", lista).forEach((b) => (b.onclick = () => elegir(items[Number(b.dataset.k)])));
+      // Google debajo, si la clave funciona.
+      clearTimeout(input._google);
+      if (q.length >= 3 && hayBuscadorGoogle()) input._google = setTimeout(async () => {
+        const gs = await buscarGoogle(q, null);
+        if (!gs.length || input.value.trim() !== q) return;
+        const base = items.length;
+        items = [...items, ...gs.map((g) => ({ gid: g.id, n: g.n, sub: `${g.sub} · Google`, ic: "pin", c: "#1d4ed8" }))];
+        lista.insertAdjacentHTML("beforeend", gs.map((g, k) => `<button class="hb-fila" data-k="${base + k}"><span class="lugar" style="background:#1d4ed8">${icono("pin")}</span><span><b>${esc(g.n)}</b><small>${esc(g.sub)} · Google</small></span></button>`).join(""));
+        $$("[data-k]", lista).forEach((b) => (b.onclick = () => elegir(items[Number(b.dataset.k)])));
+      }, 450);
+    };
+    input.addEventListener("input", () => { borrar.hidden = !input.value; pintarLista(input.value.trim()); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { const p = items.find((x) => !x.accion); if (p && input.value.trim().length >= 2) elegir(p); } });
+    borrar.onclick = () => { input.value = ""; borrar.hidden = true; pintarLista(""); input.focus(); };
+    pintarLista("");
+    if (!lugares) cargarLugares().then((l) => { lugares = l; if (document.body.contains(caja)) pintarLista(input.value.trim()); }).catch(() => {});
+
+    // Casa/Trabajo con el GPS: se centra el mapa donde estás para confirmar con el pin.
+    function usarMiUbicacion() {
+      if (!navigator.geolocation) return fijarEnMapa(null);
+      aviso("Buscando dónde estás…");
+      navigator.geolocation.getCurrentPosition(
+        (p) => fijarEnMapa({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        () => { aviso("No se pudo usar el GPS. Fíjalo en el mapa."); fijarEnMapa(null); },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+    }
+
+    // Fijar en el mapa: un pin en el centro, el nombre del lugar más cercano y un solo botón.
+    function fijarEnMapa(centro) {
+      input.blur();
+      const capa = document.createElement("div");
+      capa.className = "hb-mapa";
+      capa.innerHTML = `<div id="hb-mapa-m"></div>
+        <div class="hb-pin"><div class="hb-aguja" style="--c:${guardar ? t.color : "var(--marca)"}">${guardar ? icono(t.icono) : "<span>B</span>"}</div><i></i></div>
+        <div class="hb-mapa-arriba"><button class="hb-volver" aria-label="Volver">${icono("flecha", "girada")}</button>
+          <div class="hb-etiqueta"><small>${guardar ? esc(t.nombre) : "Destino"}</small><b id="hb-cerca">Mueve el mapa hasta el punto</b></div></div>
+        <div class="hb-mapa-abajo"><button class="boton" id="hb-confirmar">${icono("check")} ${guardar ? `Guardar ${esc(t.nombre.toLowerCase())} aquí` : "Confirmar destino"}</button></div>`;
+      caja.append(capa);
+      const m = nuevoMapa("hb-mapa-m", "libre", { yo: true });
+      const inicio = centro || (pedido.puntos[0] ? { lat: pedido.puntos[0].lat, lng: pedido.puntos[0].lng } : null);
+      m.setView(inicio ? [inicio.lat, inicio.lng] : CENTRO, inicio ? 17 : 15, { animate: false });
+      setTimeout(() => m.invalidateSize(), 60);
+      let movido = !!centro;
+      m.miUbicacion.then((aqui) => { if (aqui && !movido && document.body.contains(capa)) m.setView(aqui, 17); });
+      mostrarLugares(m, (l) => m.flyTo([l.lat, l.lng], Math.max(m.getZoom(), 17), { duration: 0.4 }));
+      const etiqueta = $("#hb-cerca", capa);
+      let cerca = null;
+      const nombrar = () => {
+        const c = m.getCenter();
+        cerca = null; let mejor = 0.18;   // km
+        // Primero calles y lugares concretos; el nombre de un sector o del pueblo solo si no hay nada más cerca.
+        let sector = null, ds = 0.6;
+        for (const l of [...favoritos.leer(), ...(lugares || [])]) {
+          const d = lineaRecta(c, l);
+          if (l.t === "sector") { if (d < ds) { ds = d; sector = { l, d }; } continue; }
+          if (d < mejor) { mejor = d; cerca = { l, d }; }
+        }
+        if (!cerca && sector) cerca = { l: sector.l, d: 1 };
+        etiqueta.textContent = !cerca ? "Punto en el mapa" : cerca.d < 0.04 ? cerca.l.n : `Cerca de ${cerca.l.n}`;
+      };
+      m.on("movestart", () => { movido = true; capa.classList.add("moviendo"); });
+      m.on("moveend", () => { capa.classList.remove("moviendo"); nombrar(); });
+      nombrar();
+      $(".hb-volver", capa).onclick = () => { m.remove(); capa.remove(); };
+      $("#hb-confirmar", capa).onclick = () => {
+        const c = m.getCenter();
+        if (!L.latLngBounds(m.options.maxBounds).contains(c)) return aviso("Ese punto está fuera de El Moján");
+        const n = !cerca ? "Punto en el mapa" : cerca.d < 0.04 ? cerca.l.n : `Cerca de ${cerca.l.n}`;
+        m.remove();
+        listo({ lat: c.lat, lng: c.lng, n });
+      };
+    }
   }
 
   // ---------- Consejos la primera vez: burbujas que señalan lo principal ----------

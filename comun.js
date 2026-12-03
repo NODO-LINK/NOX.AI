@@ -6,8 +6,8 @@ import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, addDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
-import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=107";
-import { icono, pintarIconos } from "./iconos.js?v=107";
+import { firebaseConfig as configReal, appCheckClave, vapidClave, mapsClave } from "./firebase-config.js?v=109";
+import { icono, pintarIconos } from "./iconos.js?v=109";
 
 export { icono };
 pintarIconos();
@@ -844,12 +844,12 @@ export const TIPOS_PARA_AGREGAR = ["referencia", "comida", "mercado", "educacion
 // Lugares de El Moján que vienen con la app (sacados de OpenStreetMap con mapa-datos/generar-lugares.py).
 // Así no se depende del servidor Overpass, que a veces no responde; ese queda solo de respaldo.
 async function lugaresDeLaApp() {
-  const r = await traer("lugares-mojan.json?v=1", {}, 15000);
+  const r = await traer("lugares-mojan.json?v=2", {}, 15000);
   if (!r.ok) throw new Error("lugares " + r.status);
   return convertirLugares(await r.json());
 }
 async function descargarLugares() {
-  const CLAVE = "whereapp.lugares.v4";
+  const CLAVE = "whereapp.lugares.v5";
   try { const g = JSON.parse(localStorage.getItem(CLAVE)); if (g && Date.now() - g.t < 7 * 864e5 && g.l.length) return g.l; } catch {}
   try {
     const l = await lugaresDeLaApp();

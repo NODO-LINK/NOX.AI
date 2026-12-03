@@ -10,13 +10,13 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   auth, authSecundaria, db, NOMBRE, botonTema, botonInstalar, nuevoMapa, ICONOS, recargos, motivoEntrada, SERVICIOS, icono, transicion, activarBarra, correoDe, $, $$, esc, usd, fecha, fechaTexto, estrellas, habilitado,
-  leerTarifas, escucharTarifas, aviso, avisoSinConfigurar, bs, sonarAlerta, mostrarLugares, tipoLugar, TIPOS_PARA_AGREGAR, ASPECTOS, insigniasSeguridad, opinionPublica, fotosDe, olvidarFotos, achicarFoto, pintarFotos,
+  leerTarifas, escucharTarifas, aviso, avisoSinConfigurar, bs, sonarAlerta, mostrarLugares, tipoLugar, TIPOS_PARA_AGREGAR, cargarLugares, normalizar, lineaRecta, ASPECTOS, insigniasSeguridad, opinionPublica, fotosDe, olvidarFotos, achicarFoto, pintarFotos,
   hoyLocal,
   enlaceWhatsapp, ANUNCIO_PREDETERMINADO, htmlPublicidad, enlacePublicidad,
   DOCUMENTOS, estadoDoc, resumenDocs, finDocumentos, fechaCorta,
   filasRecorrido, marcarRecorrido, mapsRuta, textoCobro, FORMAS_PAGO, ruta as rutaCalles, textoDescuento,
   TIPOS_NEGOCIO, CENTRO, numeroWhatsapp, avisosAlEntrar, olvidarPush, FOTOS_SOLICITUD,
-} from "./comun.js?v=107";
+} from "./comun.js?v=109";
 
 if (!avisoSinConfigurar()) iniciar();
 // Estrellas dibujadas (sin emojis): llenas y, si se pide, también las apagadas.
@@ -1584,6 +1584,9 @@ function iniciar() {
       <h1 class="titulo">Puntos de referencia</h1>
       <p class="nota">Toca el mapa donde está el lugar (una bodega, una cancha, la casa de alguien conocido, un sector…) y ponle nombre. Lo verán todos los clientes y motorizados en sus mapas.</p>
       <div class="mapa" id="mapa-lugares" style="height:380px"></div>
+      <div class="caja" style="margin-top:14px"><h2>${icono("usuario")} Lugares que piden tus pasajeros</h2>
+        <p class="nota">Destinos y puntos que escribieron en sus viajes y que el mapa todavía no conoce. Revisa que el punto esté bien y agrégalo.</p>
+        <div id="lista-piden"><p class="nota">Buscando…</p></div></div>
       <div class="caja" style="margin-top:14px"><h2>Agregados por ti</h2><div id="lista-lugares"></div></div>`;
     // El mapa se crea después de que la vista está en su lugar.
     setTimeout(() => {
@@ -1593,6 +1596,7 @@ function iniciar() {
       capaLugares = mostrarLugares(mapaLugares, (l) => aviso(`${l.n} · ${tipoLugar(l.t).nombre}`));
       mapaLugares.on("click", (e) => nuevoLugar(e.latlng));
       pintarListaLugares();
+      pintarPiden();
     }, 0);
   }
   function pintarListaLugares() {
@@ -1616,11 +1620,52 @@ function iniciar() {
       if (capaLugares) capaLugares.recargar();
     }));
   }
-  function nuevoLugar(latlng) {
+  // Lugares que nombran los pasajeros en sus viajes y que el mapa no conoce (de las últimas 100 carreras).
+  const PERSONALES = /^(mi ubicaci|casa|mi casa|donde|aqui|aquí|trabajo|destino|origen|punto|ubicaci|cerca de|frente|al lado)|casa de |de mi |mi madre|mami|amigo|parada|^calle \d+$/i;
+  async function pintarPiden() {
+    const caja = $("#lista-piden");
+    if (!caja) return;
+    let conocidos = [];
+    try { conocidos = await cargarLugares(); } catch {}
+    conocidos = [...conocidos, ...lugaresPropios];
+    const grupos = new Map();
+    carreras.forEach((c) => [c.origen, c.destino, ...(c.paradas || [])].forEach((p) => {
+      if (!p || typeof p.lat !== "number" || !p.dir) return;
+      const n = String(p.dir).trim().replace(/\s+/g, " ");
+      if (n.length < 3 || PERSONALES.test(n)) return;
+      const k = normalizar(n);
+      const g = grupos.get(k) || { n, puntos: [] };
+      g.puntos.push(p); grupos.set(k, g);
+    }));
+    const lista = [...grupos.values()].map((g) => {
+      const lat = g.puntos.reduce((s, p) => s + p.lat, 0) / g.puntos.length, lng = g.puntos.reduce((s, p) => s + p.lng, 0) / g.puntos.length;
+      return { ...g, lat, lng };
+    }).filter((g) => !conocidos.some((l) => {
+      const a = normalizar(l.n), b = normalizar(g.n);
+      return (a.includes(b) || b.includes(a)) && lineaRecta(l, g) < 0.4;
+    })).sort((a, b) => b.puntos.length - a.puntos.length).slice(0, 25);
+    caja.innerHTML = lista.length ? lista.map((g, i) => `
+      <div class="fila-mi-lugar"><span class="punto-tipo" style="background:#db2777">${icono("pin")}</span>
+        <b>${esc(g.n)}</b><small>${g.puntos.length} ${g.puntos.length === 1 ? "viaje" : "viajes"}</small>
+        <button class="quitar" data-ver-piden="${i}" aria-label="Ver en el mapa">${icono("pin")}</button>
+        <button class="boton chico" data-agregar-piden="${i}">${icono("mas")} Agregar</button></div>`).join("")
+      : `<p class="nota">Por ahora tus pasajeros solo piden lugares que el mapa ya conoce.</p>`;
+    $$("[data-ver-piden]", caja).forEach((b) => (b.onclick = () => {
+      const g = lista[Number(b.dataset.verPiden)];
+      if (mapaLugares) { mapaLugares.flyTo([g.lat, g.lng], 18, { duration: 0.6 }); $("#mapa-lugares").scrollIntoView({ behavior: "smooth", block: "center" }); }
+    }));
+    $$("[data-agregar-piden]", caja).forEach((b) => (b.onclick = () => {
+      const g = lista[Number(b.dataset.agregarPiden)];
+      if (mapaLugares) { mapaLugares.setView([g.lat, g.lng], 18, { animate: false }); $("#mapa-lugares").scrollIntoView({ block: "center" }); }
+      nuevoLugar(window.L.latLng(g.lat, g.lng), g.n, () => pintarPiden());
+    }));
+  }
+  function nuevoLugar(latlng, sugerido = "", alGuardar = null) {
     const fondo = document.createElement("div");
     fondo.className = "modal";
     fondo.innerHTML = `<form class="ventana"><h2>Nuevo punto de referencia</h2>
-      <label>Nombre<input name="n" maxlength="50" required placeholder="Ej.: Bodega Los Primos, Cancha del sector, Sector Las Palmas"></label>
+      <label>Nombre<input name="n" maxlength="50" required placeholder="Ej.: Bodega Los Primos, Cancha del sector, Sector Las Palmas" value="${esc(sugerido)}"></label>
+      ${sugerido ? `<p class="nota">El punto es el promedio de donde lo marcaron los pasajeros. Si no está bien, cancela, toca el sitio correcto en el mapa y escribe el nombre.</p>` : ""}
       <label>Tipo<select name="t">${TIPOS_PARA_AGREGAR.map((t) => `<option value="${t}">${esc(tipoLugar(t).nombre)}</option>`).join("")}</select></label>
       <button class="boton">Guardar</button>
       <button class="boton secundario" type="button" data-no>Cancelar</button></form>`;
@@ -1640,6 +1685,7 @@ function iniciar() {
         aviso(`«${n}» agregado. Ya lo ven todos.`);
         cerrar();
         if (capaLugares) capaLugares.recargar();
+        if (alGuardar) alGuardar();
       } catch (err) {
         console.error(err);
         aviso("No se pudo guardar. ¿Publicaste las reglas nuevas de Firebase?");
