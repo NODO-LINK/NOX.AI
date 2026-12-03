@@ -16,7 +16,7 @@ import {
   DOCUMENTOS, estadoDoc, resumenDocs, finDocumentos, fechaCorta,
   filasRecorrido, marcarRecorrido, mapsRuta, textoCobro, FORMAS_PAGO, ruta as rutaCalles, textoDescuento,
   TIPOS_NEGOCIO, CENTRO, numeroWhatsapp, avisosAlEntrar, olvidarPush, FOTOS_SOLICITUD,
-} from "./comun.js?v=113";
+} from "./comun.js?v=114";
 
 if (!avisoSinConfigurar()) iniciar();
 // Estrellas dibujadas (sin emojis): llenas y, si se pide, también las apagadas.

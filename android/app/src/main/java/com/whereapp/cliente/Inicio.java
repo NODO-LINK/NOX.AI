@@ -28,6 +28,13 @@ public class Inicio extends LauncherActivity {
         return lista.toArray(new String[0]);
     }
 
+    // La página sabe que esta app puede volver a pedir el permiso de ubicación (whereapp://permiso-ubicacion).
+    @Override
+    protected android.net.Uri getLaunchingUrl() {
+        android.net.Uri u = super.getLaunchingUrl();
+        return u == null ? null : u.buildUpon().appendQueryParameter("nativo", "2").build();
+    }
+
     @Override
     protected boolean shouldLaunchImmediately() {
         return faltan().length == 0;

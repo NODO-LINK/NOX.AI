@@ -45,4 +45,6 @@ android {
 dependencies {
     implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
     implementation "com.google.androidbrowserhelper:locationdelegation:1.1.1"
+    // androidbrowserhelper trae androidx.fragment 1.0.0 (Play Console avisa que está desactualizado): se fuerza una versión actual.
+    implementation "androidx.fragment:fragment:1.8.5"
 }

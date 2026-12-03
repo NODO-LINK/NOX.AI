@@ -52,5 +52,20 @@
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
         <activity android:name="com.google.androidbrowserhelper.locationdelegation.PermissionRequestActivity" />
 
+        <!-- Vuelve a pedir el permiso de ubicación desde la página (whereapp://permiso-ubicacion). -->
+        <activity
+            android:name=".PermisoUbicacion"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="whereapp" android:host="permiso-ubicacion" />
+            </intent-filter>
+        </activity>
+
     </application>
 </manifest>

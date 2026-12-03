@@ -14,8 +14,8 @@ import {
   enApp, WHATSAPP, enlaceWhatsapp, ANUNCIO_PREDETERMINADO, htmlPublicidad,
   colorMarca, enlaceDescarga, TIPOS_NEGOCIO, numeroWhatsapp, totalPedido, resumenPedido, mensajePedido,
   precioCodigo, textoRecibo, RAPIDOS_CLIENTE, enviarMensaje, botonesRapidos, conBs, activarPush, avisosAlEntrar, olvidarPush, hayBuscadorGoogle, buscarGoogle, lugarGoogle,
-} from "./comun.js?v=113";
-import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=113";
+} from "./comun.js?v=114";
+import { volar, dibujarLinea, confeti, isla, contar, vibrar, cambiarPestana, transicionCompartida } from "./efectos.js?v=114";
 
 if (!avisoSinConfigurar()) iniciar();
 
@@ -1798,8 +1798,18 @@ function iniciar() {
     pintar();
   }
 
+  try { if (/[?&]nativo=2\b/.test(location.search)) localStorage.setItem("whereapp.nativo", "2"); } catch {}
+  const puedePedirPermiso = () => { try { return enApp() && localStorage.getItem("whereapp.nativo") === "2"; } catch { return false; } };
+  // App instalada: abre la ventana de permiso de Android (o los Ajustes de Whereapp si ya no deja preguntar).
+  // Al volver a la app se intenta otra vez solo.
+  function pedirPermisoNativo() {
+    const alVolver = () => { if (document.visibilityState !== "visible") return; document.removeEventListener("visibilitychange", alVolver); setTimeout(() => activarUbicacion($("[data-activar-ubicacion]"), true), 400); };
+    document.addEventListener("visibilitychange", alVolver);
+    location.href = "intent://permiso-ubicacion#Intent;scheme=whereapp;package=com.whereapp.cliente;end";
+  }
+
   // Botón «Activar mi ubicación»: pide el GPS (y el permiso, si hace falta) y pone el punto A.
-  function activarUbicacion(boton) {
+  function activarUbicacion(boton, despuesDePermiso = false) {
     if (!navigator.geolocation) return explicarUbicacion(0);
     const volver = () => { if (boton && document.body.contains(boton)) { boton.disabled = false; boton.innerHTML = `${icono("ubicarme")} Activar mi ubicación`; } };
     if (boton) { boton.disabled = true; boton.innerHTML = `${icono("ubicarme")} Buscando tu ubicación…`; }
@@ -1811,7 +1821,12 @@ function iniciar() {
       pedido.km = null; vibrar(15);
       aviso("¡Listo! Te ubicamos.");
       if (enPedido()) recalcular().then(() => { if (enPedido() && !$(".selector")) vistaPedir(); });
-    }, (err) => { volver(); explicarUbicacion(err && err.code); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+    }, (err) => {
+      volver();
+      // Negado antes: en la app instalada se vuelve a mostrar la ventana de permiso de Android.
+      if (err && err.code === 1 && puedePedirPermiso() && !despuesDePermiso) return pedirPermisoNativo();
+      explicarUbicacion(err && err.code);
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
   // Por qué no se pudo usar la ubicación y qué hacer (permiso negado, GPS apagado o sin señal).
   function explicarUbicacion(codigo) {
@@ -1829,10 +1844,11 @@ function iniciar() {
     fondo.className = "modal";
     fondo.innerHTML = `<div class="ventana"><h2>${icono("ubicarme")} ${c.t}</h2>
       <ol class="pasos-ubicacion">${c.pasos.map((x) => `<li>${x}</li>`).join("")}</ol>
-      ${codigo ? `<button class="boton" data-otra>${icono("ubicarme")} Probar otra vez</button>` : ""}
+      ${codigo === 1 && puedePedirPermiso() ? `<button class="boton" data-permiso>${icono("ubicarme")} Dar permiso</button>` : codigo ? `<button class="boton" data-otra>${icono("ubicarme")} Probar otra vez</button>` : ""}
       <button class="boton secundario" data-escribir>Escribir dónde me buscan</button></div>`;
     document.body.append(fondo);
     if ($("[data-otra]", fondo)) $("[data-otra]", fondo).onclick = () => { fondo.remove(); activarUbicacion($("[data-activar-ubicacion]")); };
+    if ($("[data-permiso]", fondo)) $("[data-permiso]", fondo).onclick = () => { fondo.remove(); pedirPermisoNativo(); };
     $("[data-escribir]", fondo).onclick = () => { fondo.remove(); const el = $("[data-nuevo=A]"); if (el) el.focus(); };
   }
 
