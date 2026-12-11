@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carpeta donde la app guarda la imagen de bienvenida para que Chrome la muestre al abrir. -->
+<paths>
+    <files-path path="twa_splash/" name="twa_splash" />
+</paths>
